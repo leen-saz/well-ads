@@ -280,6 +280,48 @@ class ResilientSync(unittest.TestCase):
         kw.setdefault("page_pause", 0)
         return fetch.sync_detailed("k", now=NOW, get=crm, transport=db, sleep=self.clock.sleep, clock=self.clock, log=lambda *_: None, **kw)
 
+    def test_a_cursor_that_never_ends_is_stopped_and_the_run_catches_up_by_created_at(self):
+        # The 2026-11 incident: updated_since + cursor looped for 77 pages, the checkpoint never moved, new leads never arrived.
+        class Looping:
+            def __init__(s): s.requests = []
+            def __call__(s, url, key):
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(url).query).items()}
+                s.requests.append(q)
+                if "updated_since" in q:   # the same two rows again and again, cursors that wrap around
+                    n = int(q.get("cursor", "0"))
+                    return {"data": [row("A", LAST), row("B", LAST)], "page": {"next_cursor": str((n + 1) % 3)}}
+                return {"data": [row("N1", "2026-11-01T11:00:00Z"), row("N2", "2026-11-01T11:30:00Z")], "page": {"next_cursor": None}}
+        db = StateDb({"last_updated_at": LAST, "last_full_pass_at": "2026-11-01T00:30:00+00:00", "full_pass_cursor": None})
+        crm = Looping()
+        res = self.run_sync(crm, db)
+        self.assertEqual(res["status"], "recovered")
+        incr = [q for q in crm.requests if "updated_since" in q]
+        self.assertLess(len(incr), 8)     # not 77 pages
+        created = [q for q in crm.requests if "created_from" in q]
+        self.assertTrue(created)
+        self.assertIn("N1", [i for b in db.lead_batches for i in b])
+        # the checkpoint moved past the stuck value
+        self.assertGreater(fetch._dt(db.row["last_updated_at"]), fetch._dt(LAST))
+
+    def test_a_pull_that_stays_stuck_reports_stuck(self):
+        def get(url, key):
+            n = int(urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("cursor", ["0"])[0])
+            return {"data": [row("A", LAST)], "page": {"next_cursor": str((n + 1) % 2)}}
+        db = StateDb({"last_updated_at": LAST, "last_full_pass_at": "2026-11-01T00:30:00+00:00", "full_pass_cursor": None})
+        res = self.run_sync(get, db)
+        self.assertEqual(res["status"], "stuck")
+        self.assertLessEqual(res["pages"], 2 * fetch.MAX_PAGES_PER_PULL)
+
+    def test_the_page_cap_stops_a_pull_of_fresh_rows_that_never_ends(self):
+        counter = {"n": 0}
+        def get(url, key):
+            counter["n"] += 1
+            return {"data": [row(f"u{counter['n']}-{i}", LAST) for i in range(2)], "page": {"next_cursor": f"c{counter['n']}"}}
+        db = StateDb({"last_updated_at": LAST, "last_full_pass_at": "2026-11-01T00:30:00+00:00", "full_pass_cursor": None})
+        res = self.run_sync(get, db)
+        self.assertEqual(res["status"], "stuck")
+        self.assertLessEqual(counter["n"], 3 * fetch.MAX_PAGES_PER_PULL)
+
     def test_full_pass_is_chunked_and_resumes_from_the_saved_cursor(self):
         db = StateDb({"last_updated_at": LAST, "last_full_pass_at": YESTERDAY, "full_pass_cursor": None})
         crm = FakeCrm(full_pages=5)

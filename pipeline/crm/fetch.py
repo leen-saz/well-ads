@@ -33,11 +33,17 @@ RETRY_CODES = (429, 500, 502, 503, 504)
 RUN_BUDGET_S = 6 * 60        # stop cleanly before the 8-minute step timeout in refresh.yml
 PAGE_PAUSE_S = 1.0           # pause between two page requests (the CRM rate-limits)
 FULL_PASS_PAGES_PER_RUN = 6  # of ~25 pages (~12,000 leads) per full pass, so a pass takes ~4-5 hourly runs
+MAX_PAGES_PER_PULL = 45      # one pull (incremental or one window) never reads more pages than this: the whole CRM is ~30 pages
+CATCHUP_OVERLAP_DAYS = 3     # the catch-up re-reads leads created from this many days before the newest one stored
 FULL_PASS_PAGES_GUESS = 25   # until a first pass has finished and recorded the real number
 
 
 class RateLimited(RuntimeError):
     """The CRM kept answering 429 after the allowed waits."""
+
+
+class _Stuck(Exception):
+    """Internal: a pull that cannot end (cursor repeats, a page of rows already seen, or too many pages)."""
 
 
 class _Stop(Exception):
@@ -163,6 +169,7 @@ class _Run:
         self.newest = None
         self.newest_dt = None
         self.left = 0
+        self.checkpoint = None   # set by a successful catch-up: where the incremental checkpoint is parked
         self.migrated = True
         self.row = {}
 
@@ -190,8 +197,22 @@ class _Run:
     # -- pages --------------------------------------------------------------------------------------------------
     def fetch(self, params, cursor=None):
         """(rows, next_cursor) per page, paced; raises _Stop('budget') before a request once the time is up."""
+        # A pull that cannot end was reading 77 pages (38,500 rows) of a ~30-page dataset every run for 15 days and never
+        # advanced its checkpoint: stop it when a cursor repeats, when a whole page is rows this pull already saw, or at the cap.
+        seen_ids, seen_cur, pages = set(), set(), 0
         for rows, nxt in iter_pages(params, self.key, self._paced_get, cursor):
+            pages += 1
+            ids = {r.get("lead_id") for r in rows if r.get("lead_id")}
+            if rows and ids and ids <= seen_ids:
+                raise _Stuck("a page of rows already read in this pull")
+            seen_ids |= ids
             yield rows, nxt
+            if nxt and nxt in seen_cur:
+                raise _Stuck("the cursor repeats")
+            if nxt:
+                seen_cur.add(nxt)
+            if nxt and pages >= MAX_PAGES_PER_PULL:
+                raise _Stuck(f"more than {MAX_PAGES_PER_PULL} pages")
 
     def _paced_get(self, url, k):
         if self.clock() >= self.deadline:
@@ -227,6 +248,20 @@ class _Run:
                 prev = d or prev
             if ascending and nxt and self.newest:
                 self.put({"last_updated_at": self.newest})
+
+    def catch_up(self, since):
+        """The incremental pull is stuck: read the leads by created_at from a few days before the newest one stored (a finite,
+        ordered list that does not depend on updated_at), then park the incremental checkpoint at this run's start. Anything
+        updated before that on an older lead is covered by the daily full pass (last 92 days)."""
+        got = supabase_store._request("GET", "/rest/v1/crm_leads?select=created_at&order=created_at.desc&limit=1", transport=self.transport) or []
+        newest_created = _dt(got[0].get("created_at")) if got and isinstance(got[0], dict) else None
+        start = (newest_created or since) - timedelta(days=CATCHUP_OVERLAP_DAYS)
+        start = max(start, self.now - timedelta(days=FULL_PASS_DAYS - 1))
+        self.log("crm: the incremental pull is stuck, catching up by created_at from " + start.date().isoformat())
+        for params in list(windows(self.now, start=start)):
+            for rows, _ in self.fetch(params):
+                self.upsert(rows)
+        self.checkpoint = self.now - timedelta(minutes=10)
 
     def est_left(self, cur):
         """Pages of the full pass still to do (an estimate: the size of the last finished pass), at least 1 while it is unfinished."""
@@ -285,7 +320,17 @@ class _Run:
                 due = (self.migrated and bool(self.row.get("full_pass_cursor"))) or full_pass_due(self.now, prior)
                 if due:
                     self.left = self.est_left(self.row.get("full_pass_cursor") if self.migrated else None)
-                self.incremental(since)
+                try:
+                    self.incremental(since)
+                except _Stuck as ex:
+                    self.log(f"crm: incremental pull stuck ({ex})")
+                    try:
+                        self.catch_up(since)
+                        status = "recovered"
+                    except _Stuck as ex2:
+                        self.log(f"crm: catch-up stuck too ({ex2})")
+                        status = "stuck"
+                        raise _Stop("stuck")
                 if due:
                     done = self.full_pass()
                 else:
@@ -297,9 +342,16 @@ class _Run:
             status = "budget" if stop.args[0] == "budget" else "complete"
             if stop.args[0] == "chunk":
                 status = "chunk"
+            if stop.args[0] == "stuck":
+                status = "stuck"
+        except _Stuck as ex:   # the full pass or a window pull went round in circles
+            self.log(f"crm: pull stuck ({ex})")
+            status = "stuck"
         except RateLimited:
             status = "rate_limited"
         # Save what we have. last_updated_at only moves forward. The new columns are written only once migration 036 is there.
+        if self.checkpoint and (self.newest_dt is None or self.checkpoint > self.newest_dt):
+            self.newest_dt, self.newest = self.checkpoint, self.checkpoint.isoformat()
         if self.newest:
             final["last_updated_at"] = self.newest
         finished_pass = bool(done)  # a pass finished, or none was due
@@ -316,7 +368,7 @@ class _Run:
 def sync_detailed(key, now=None, get=http_get, transport=None, sleep=None, clock=None, budget=None,
                   max_full_pages=None, page_pause=None, log=print):
     """One hourly run: dict with total (rows upserted), newest, pages (fetched), left (full-pass pages still to do) and
-    status ('complete' | 'chunk' (this run's share of the full pass is done) | 'budget' | 'rate_limited').
+    status ('complete' | 'recovered' | 'stuck' | 'chunk' (this run's share of the full pass is done) | 'budget' | 'rate_limited').
     A real error (not 429, not out of time) is raised, after the progress made so far has been saved."""
     now = now or datetime.now(timezone.utc)
     return _Run(key, now, get, transport, sleep, clock, RUN_BUDGET_S if budget is None else budget,
@@ -345,6 +397,11 @@ def main():
         print("crm: the CRM is rate-limiting (429), progress saved, the next hourly run resumes")
         if not res["pages"]:
             return 1  # nothing moved at all: a real failure, show it
+    elif res["status"] == "recovered":
+        print("crm: the incremental pull was stuck; caught up by created_at and moved the checkpoint")
+    elif res["status"] == "stuck":
+        print("crm: the pull cannot end (cursor repeats or pages never stop), progress saved; this needs a look")
+        return 1  # the step shows as failed (step_status) instead of «ok»
     elif res["status"] == "chunk":
         print("crm: this run's share of the daily full pass is done, the rest follows in the next runs")
     return 0
