@@ -9,7 +9,7 @@ export interface Field { key: keyof Targets; unit: '%' | 'sar' | 'share' | 'x' |
 export interface Formats { pct(v: number): string; sar(v: number): string; x(v: number): string; qty(v: number): string; num(v: number, digits: number): string }
 export interface Cohort { mature: number; young: number; matureClosings: number; medianDays: number | null; cut: string }
 export interface Input {
-  top: { impr: number; clicks: number; results: number; spend: number; cpl: number | null;
+  top: { impr: number; clicks: number; results: number; /** form leads only (results = leads + chats) */ leads?: number; spend: number; cpl: number | null;
     /** WhatsApp-destination ads (no platform leads): their spend and clicks, and the clicks of the ads that can report leads */
     waSpend?: number; waClicks?: number; leadClicks?: number };
   sale: { crm: boolean; results: number; spend: number; closings: number; paid: number; adClosings: number; adLeads: number; wide: boolean };
@@ -19,7 +19,7 @@ export interface Step {
   key: StepKey; kind: 'rate' | 'cost' | 'ratio'; link: number; label: string; now: number | null; target: number | null;
   ownerKey: OwnerKey; owner: string; fix: string; unattributed: boolean;
   level: Severity; ratio: number | null; score: number | null; small: boolean; sar: number | null; confidence: Confidence;
-  line: string; evidence: string; rule: string; change: string; range: { worst: number; best: number | null } | null; waDest?: boolean;
+  line: string; evidence: string; rule: string; change: string; range: { worst: number; best: number | null } | null; waDest?: boolean; /** period too young to judge: the step shows «لسه بدري» */ young?: boolean;
 }
 export interface Verdict {
   level: Severity; step: StepKey | null; stage: string; title: string; owner: string | null; why: string; todo: string;
@@ -34,8 +34,10 @@ export interface Verdict {
   targets: Targets & { cpa: number | null };
   wa: { spend: number; clicks: number; cpc: number | null; only: boolean; line: string } | null;
   payer: Payer;
+  /** most of the period's leads are younger than the maturity window: closings, cost per closing and return are not judged */
+  immature: boolean;
 }
-export interface Payer { value: number | null; target: number | null; level: Severity; text: string; closings: number; note: string }
+export interface Payer { value: number | null; target: number | null; level: Severity; text: string; closings: number; note: string; young?: boolean }
 export interface Judge {
   DEFAULTS: Targets; FIELDS: Field[]; MIN: { clicks: number; leads: number };
   SEV: Record<Severity, [string, string]>; RANK: Record<Severity, number>;

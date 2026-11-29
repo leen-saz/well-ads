@@ -127,6 +127,11 @@ export interface Outcome {
   // Lead to closing across the whole CRM: every paid closing ÷ the ads' leads and chats. Judged even when the closings
   // aren't tied to their ads (only the per-ad split is «غير مربوط» then). null with a platform filter: the CRM can't split it.
   closeRateAll: number | null;
+  // Form leads only, against the clicks of the lead-goal ads that can measure them (a chat ad's clicks and its chats stay out):
+  // the numerator and the denominator of the click-to-lead rate come from the same ads, so it compares with the lead target.
+  leadClicks: number; clickToLead: number | null;
+  // The basis of the cost per lead: the lead-goal spend and the leads it bought (the cost is the first over the second)
+  cplSpend: number; cplLeads: number;
 }
 type CrmData = { rows?: unknown[][]; paid_all?: unknown[][]; newest_lead_at?: string | null; newest_paid_at?: string | null };
 const ageHours = (iso: unknown, now: number): number | null => { const t = typeof iso === 'string' ? Date.parse(iso) : NaN; return Number.isFinite(t) ? Math.max(0, (now - t) / 36e5) : null; };
@@ -148,13 +153,13 @@ const ratio = (a: number, b: number): number | null => (b ? a / b : null);
 
 // plat: one platform only (the funnel's filter). The CRM's paid_all has no ad, so then closings and paid are the ad-linked ones.
 export function outcome(d: Dash, from: string, to: string, by: CrmBy = 'lead', plat?: string): Outcome {
-  let spend = 0, impr = 0, clicks = 0, leads = 0, conv = 0, ls = 0, ln = 0;
+  let spend = 0, impr = 0, clicks = 0, leads = 0, conv = 0, ls = 0, ln = 0, lclicks = 0;
   for (const r of d.rows ?? []) {
     const day = String(r[1]);
     if (day < from || day > to || !d.ads?.[String(r[0])] || (plat && d.ads[String(r[0])]!.platform !== plat)) continue;
     const s = num(r[2]), l = num(r[5]);
     spend += s; impr += num(r[3]); clicks += num(r[4]); leads += l; conv += num(r[6]);
-    if (countsAsLead(d.ads[String(r[0])]!)) { ls += s; ln += l; }
+    if (countsAsLead(d.ads[String(r[0])]!)) { ls += s; ln += l; lclicks += num(r[4]); }
   }
   const crmData = (d as { crm?: CrmData }).crm;
   let crmLeads = 0, booked = 0, value = 0, closings = 0, paid = 0, bookedAll = 0, closingsAll = 0;
@@ -176,8 +181,41 @@ export function outcome(d: Dash, from: string, to: string, by: CrmBy = 'lead', p
     cpm: impr ? (1000 * spend) / impr : null, cpc: ratio(spend, clicks), ctr: impr ? (100 * clicks) / impr : null, cpl: ratio(ls, ln),
     clickToResult: clicks ? (100 * (leads + conv)) / clicks : null, closeRate: crmLeads ? (100 * booked) / crmLeads : null,
     roas: spend && value ? value / spend : null, mer: ratio(paid, spend), cac: ratio(spend, closings), closingsAll, bookedAll, closingsUnattributed: Math.max(0, closingsAll - bookedAll),
+    leadClicks: lclicks, clickToLead: lclicks ? (100 * ln) / lclicks : null, cplSpend: ls, cplLeads: ln,
     closeRateAll: !plat && crmData?.paid_all && leads + conv ? (100 * closings) / (leads + conv) : null,
   };
+}
+
+// ---- Return by source. Only a few paid closings are tied to an ad, the rest are attributed by their CRM source only. So the
+// return is also shown per platform family: what the CRM says its source paid ÷ what that platform's ads spent. Hidden
+// platforms count nowhere. `adLinked` = closings tied to an ad in the family (the ad-level numbers are only as good as these).
+export interface SourceReturn { family: string; spend: number; paid: number; closings: number; adLinked: number; roas: number | null }
+const SOURCE_FAMILY: [string, RegExp][] = [['meta', /meta|facebook|instagram|^fb|^ig_|whatsapp_ad/], ['snap', /snap/], ['tiktok', /tiktok/], ['google', /google/]];
+const ORGANIC_SOURCE = /organic|_dm|outreach|manual|referral|^(late_import|walk_in|phone|website)$/;
+export const sourceFamily = (src: unknown): string | null => {
+  const s = String(src ?? '').trim().toLowerCase();
+  if (!s || ORGANIC_SOURCE.test(s)) return null;
+  return SOURCE_FAMILY.find(([, rx]) => rx.test(s))?.[0] ?? null;
+};
+export function sourceReturn(d: Dash, from: string, to: string, by: CrmBy = 'paid'): SourceReturn[] {
+  const out = new Map<string, SourceReturn>();
+  const get = (f: string) => out.get(f) ?? (out.set(f, { family: f, spend: 0, paid: 0, closings: 0, adLinked: 0, roas: null }), out.get(f)!);
+  for (const r of d.rows ?? []) {
+    const day = String(r[1]), ad = d.ads?.[String(r[0])];
+    if (day < from || day > to || !ad || HIDDEN.has(ad.platform)) continue;
+    get(family(ad.platform)).spend += num(r[2]);
+  }
+  const crmData = (d as { crm?: CrmData }).crm;
+  for (const [leadDay, paidDay, amount, source] of (crmData?.paid_all ?? []) as [string, string, number, string][]) {
+    const day = by === 'paid' ? paidDay : leadDay, f = sourceFamily(source);
+    if (!f || !day || day < from || day > to) continue;
+    const o = get(f); o.closings++; o.paid += num(amount);
+  }
+  for (const [k, leadDay, paidDay, isPaid] of (crmData?.rows ?? []) as [string, string, string, unknown][]) {
+    const ad = d.ads?.[k], day = by === 'paid' ? paidDay : leadDay;
+    if (ad && isPaid && day && day >= from && day <= to) get(family(ad.platform)).adLinked++;
+  }
+  return [...out.values()].filter(o => o.spend > 0 || o.closings > 0).map(o => ({ ...o, roas: o.spend > 0 && o.paid > 0 ? o.paid / o.spend : null }));
 }
 
 // The customer journey as the main dashboard draws it (pipeline/dash/05-render.js): four layers, each narrower than the
@@ -216,8 +254,8 @@ export function journey(a: Outcome, l: Lang = 'ar'): { stages: JStage[]; noCrm: 
   const none = linked && a.crm && a.closingsAll === 0;
   const ad = (label: string, key: keyof Outcome, fmt: Fmt, lowerIsBetter = false): JStat =>
     none ? { label, key: null, now: null, fmt, lowerIsBetter, missing: t(NO_CLOSINGS, NO_CLOSINGS_EN) } : (tied ? st(label, key, fmt, lowerIsBetter) : { label, key: null, now: null, fmt, lowerIsBetter, missing: t(UNLINKED, UNLINKED_EN) });
-  const cpm = st(t('تكلفة الألف ظهور', 'Cost per 1,000 impressions'), 'cpm', 'sar', true), cpc = st(t('تكلفة النقرة', 'Cost per click'), 'cpc', 'sar', true);
-  const cpl = st(t('تكلفة الليد', 'Cost per lead'), 'cpl', 'sar', true), cac = a.crm && none ? { label: t('تكلفة العميل', 'Cost per customer'), key: null, now: null, fmt: 'sar' as Fmt, lowerIsBetter: true, missing: t(NO_CLOSINGS, NO_CLOSINGS_EN) } : st(t('تكلفة العميل', 'Cost per customer'), 'cac', 'sar', true, linked);
+  const cpm = st(t('تكلفة الألف ظهور (الصرف ÷ الظهور)', 'Cost per 1,000 impressions (spend ÷ impressions)'), 'cpm', 'sar', true), cpc = st(t('تكلفة النقرة (الصرف ÷ النقرات)', 'Cost per click (spend ÷ clicks)'), 'cpc', 'sar', true);
+  const cpl = st(t('تكلفة الليد (صرف حملات الليدز ÷ ليدزها)', 'Cost per lead (lead-campaign spend ÷ its leads)'), 'cpl', 'sar', true), cac = a.crm && none ? { label: t('تكلفة العميل (الصرف ÷ الإقفالات)', 'Cost per customer (spend ÷ closings)'), key: null, now: null, fmt: 'sar' as Fmt, lowerIsBetter: true, missing: t(NO_CLOSINGS, NO_CLOSINGS_EN) } : st(t('تكلفة العميل (الصرف ÷ الإقفالات)', 'Cost per customer (spend ÷ closings)'), 'cac', 'sar', true, linked);
   // The sales amount: every paid closing in the CRM (all platforms), or this platform's ad-linked ones. When the closings
   // aren't tied to ads it is the CRM's total, said so, and the ads' share is «غير مربوط» rather than 0.
   const amount = st(a.crm && !tied ? t('إجمالي المدفوع (CRM)', 'Total paid (CRM)') : t('مبلغ المبيعات', 'Sales amount'), 'paid', 'sar', false, linked);
@@ -225,9 +263,9 @@ export function journey(a: Outcome, l: Lang = 'ar'): { stages: JStage[]; noCrm: 
     { n: t('الوعي', 'Awareness'), hint: t('كم شخص شاف الإعلان', 'How many saw the ad'), main: st(t('الظهور', 'Impressions'), 'impr', 'qty'), sub: [cpm], cost: cpm },
     { n: t('الاهتمام', 'Interest'), hint: t('كم واحد ضغط', 'How many clicked'), main: st(t('نقرات الرابط والسوايب', 'Link clicks and swipes'), 'clicks', 'qty'),
       sub: [cpc], rate: st(t('نسبة النقر', 'Click rate'), 'ctr', 'pct'), cost: cpc },
-    { n: t('التحويل', 'Conversion'), hint: t('كم واحد ترك بياناته أو راسلنا', 'How many left details or messaged us'), main: st(t('الليدز', 'Leads'), 'leads', 'qty'),
-      sub: [cpl, st(t('محادثات واتساب وماسنجر', 'WhatsApp and Messenger chats'), 'conv', 'qty')],
-      rate: st(t('من نقرة إلى ليد أو محادثة', 'Click to lead or chat'), 'clickToResult', 'pct'), cost: cpl },
+    { n: t('التحويل', 'Conversion'), hint: t('كم واحد ترك بياناته أو راسلنا', 'How many left details or messaged us'), main: st(t('ليدز النماذج', 'Form leads'), 'leads', 'qty'),
+      sub: [cpl, st(t('محادثات واتساب وماسنجر (منفصلة عن الليدز)', 'WhatsApp and Messenger chats (apart from leads)'), 'conv', 'qty'), st(t('من نقرة إلى ليد أو محادثة (للمعلومة)', 'Click to lead or chat (for reference)'), 'clickToResult', 'pct')],
+      rate: st(t('من نقرة إلى ليد (نماذج، حملات الليدز)', 'Click to form lead (lead campaigns)'), 'clickToLead', 'pct'), cost: cpl },
     { n: t('البيع', 'Sale'), hint: linked ? t('كم واحد دفع', 'How many paid') : t('نظام العملاء مو موصول بهالأرقام', 'The CRM is not connected to these numbers'),
       // Same as the main dashboard: every paid closing in the CRM, or the ad-linked ones when that list is missing
       main: st(t('إقفالات مدفوعة', 'Paid closings'), a.crm ? 'closings' : 'booked', 'qty', false, linked),

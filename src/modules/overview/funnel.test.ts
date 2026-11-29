@@ -9,7 +9,7 @@ import { addDays, type Dash } from './numbers';
 const base: Outcome = {
   spend: 15000, impr: 200000, clicks: 3000, leads: 70, conv: 20, crm: true, crmLinked: true, crmLeads: 60, booked: 6, value: 9000,
   closings: 8, paid: 12000, cpm: 75, cpc: 5, ctr: 1.5, cpl: 50, clickToResult: 3, closeRate: 10, roas: 0.6, mer: 0.8, cac: 1875, closingsAll: 8, bookedAll: 6, closingsUnattributed: 2,
-  closeRateAll: 8.9,
+  closeRateAll: 8.9, leadClicks: 2500, clickToLead: 2.8, cplSpend: 3500, cplLeads: 70,
 };
 const as = (o: Partial<Outcome>): Outcome => ({ ...base, ...o });
 

@@ -150,12 +150,12 @@ describe('judge: cohort maturity', () => {
     expect(s.now).toBeCloseTo(10);
     expect(s.line).toContain('على الليدز الناضجة');
   });
-  it('too few mature leads: the whole period, «الحكم مبدئي», at most medium confidence', () => {
+  it('too few mature leads: the closing steps get no verdict, they say «لسه بدري»', () => {
     const v = J.judge({ ...healthy, cohort: { mature: 10, young: 1190, matureClosings: 1, medianDays: null, cut: to } }, T, 'ar', f);
-    const s = v.steps.find(x => x.key === 'sale')!;
-    expect(s.now).toBeCloseTo(10);           // 120 ÷ 1,200
-    expect(s.line).toContain('الحكم مبدئي');
-    expect(s.confidence).toBe('medium');
+    expect(v.immature).toBe(true);
+    for (const k of ['sale', 'cpa', 'roas']) { const s = v.steps.find(x => x.key === k)!; expect([s.level, s.young]).toEqual(['na', true]); expect(s.line).toContain('لسه بدري'); }
+    expect(v.payer.text).toBe('لسه بدري');
+    expect(v.level).not.toBe('disaster');
     expect(v.cohort!.line).toContain('ليدز لسه بدري: 1,190');
   });
 });
@@ -201,7 +201,9 @@ describe('judge: input from dash.json (Overview)', () => {
   it('all platforms: not wide, and the end-to-end rate shows', () => {
     const i = judgeInput(D, from, to, 'lead', undefined, 30);
     expect(i.sale.wide).toBe(false);
-    expect(J.judge(i, T, 'ar', f).e2e).not.toBeNull();
+    // the period is all young leads: no end-to-end verdict yet; with mature leads it shows
+    expect(J.judge(i, T, 'ar', f).e2e).toBeNull();
+    expect(J.judge({ ...i, cohort: { mature: 100, young: 5, matureClosings: 2, medianDays: 5, cut: to } }, T, 'ar', f).e2e).not.toBeNull();
   });
 });
 

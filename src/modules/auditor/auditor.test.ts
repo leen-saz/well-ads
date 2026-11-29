@@ -43,8 +43,9 @@ describe('auditor: Leen\'s proportions', () => {
 
   it('partial attribution: the judge names the sales gap itself (whole CRM); a «no problem» claim is still contradicted', () => {
     // Few leads tied to ads: the marketing judge reads lead to closing on the whole CRM (48 closings in ~4K results)
+    // A period of mature leads (older than the 30-day window): a young period is «too early», not judged (see maturity.test.ts)
     const dd = synth({ tied: 0.12, paidTied: 4 });
-    const c = claimFromJudge(dd, from, to);
+    const c = claimFromJudge(dd, '2026-09-02', '2026-09-30');
     expect(c.steps.find(s => s.key === 'sale')!.level).toBe('bad');
     expect(c.verdict.level).toBe('bad');
     expect(ids(audit(dd, c))).not.toContain('silent_below_floor');

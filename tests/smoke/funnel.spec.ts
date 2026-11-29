@@ -22,6 +22,10 @@ function withCrm() {
   return { ...fixture, crm: { rows, paid_all: paid } };
 }
 
+// The fixture's last 30 days are all younger than the default 30-day closing window, so the closing steps would read «لسه بدري»
+// (covered by unit tests). Tests that judge the sale side use a 5-day window, the viewer's own target edit (kept in the browser).
+const shortWindow = (page: Page) => page.addInitScript(() => { try { localStorage.setItem('well-ads-funnel-targets', '{"maturityDays":5}'); } catch { /* blocked */ } });
+
 async function open(page: Page, request: import('@playwright/test').APIRequestContext, data: unknown) {
   await addSession(page.context(), await login(request, 'owner'));
   await page.route('**/api/overview/data*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) }));
@@ -34,6 +38,7 @@ const stages = (page: Page) => page.locator('svg[role="group"] g[role="button"]'
 const verdict = (page: Page) => page.locator('#verdict-h');
 
 test('the funnel draws four stages and three links, with a verdict, a line per step and a table', async ({ page, request }) => {
+  await shortWindow(page);
   await open(page, request, withCrm());
   await expect(stages(page)).toHaveCount(7);
   for (const n of ['الوعي', 'الاهتمام', 'التحويل', 'البيع']) await expect(page.locator('svg[role="group"]')).toContainText(n);
@@ -77,6 +82,7 @@ test('no CRM: the sale stage shows —, the link says «غير مربوط», and
 });
 
 test('paid closings with none tied to an ad: sales are still judged on the whole CRM; only the ads\' share is «غير مربوط»', async ({ page, request }) => {
+  await shortWindow(page);
   const d = withCrm() as { crm: { rows: unknown[][]; paid_all: unknown[] } };
   d.crm.rows = d.crm.rows.map(r => [r[0], r[1], '', false, 0]);
   await open(page, request, d);
