@@ -27,6 +27,19 @@ class Health(unittest.TestCase):
         self.assertIsNone(health.crm_stale({"rows": rows, "crm": {}}, NOW))
         self.assertIsNone(health.crm_stale(None, NOW))
 
+    def test_blocked_publish_marker(self):
+        import tempfile, json
+        self.assertIsNone(health.blocked_publish("/nonexistent/live-drop.json"))
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"blocked": ["snap"], "at": "x"}, f)
+        msg = health.blocked_publish(f.name)
+        os.unlink(f.name)
+        self.assertIn("snap", msg)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"blocked": []}, f)
+        self.assertIsNone(health.blocked_publish(f.name))
+        os.unlink(f.name)
+
     def test_clean(self):
         d = {"platforms": {"meta": {"ok": True, "coverage_end": "2026-10-29"}, "tiktok": {"ok": True, "synced_at": "2026-10-29T12:00+03:00"}}, "ads": {}, "rows": []}
         self.assertEqual(health.check(d, NOW), ([], []))
