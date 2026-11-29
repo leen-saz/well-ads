@@ -128,7 +128,22 @@ export interface Outcome {
   // aren't tied to their ads (only the per-ad split is «غير مربوط» then). null with a platform filter: the CRM can't split it.
   closeRateAll: number | null;
 }
-type CrmData = { rows?: unknown[][]; paid_all?: unknown[][] };
+type CrmData = { rows?: unknown[][]; paid_all?: unknown[][]; newest_lead_at?: string | null; newest_paid_at?: string | null };
+const ageHours = (iso: unknown, now: number): number | null => { const t = typeof iso === 'string' ? Date.parse(iso) : NaN; return Number.isFinite(t) ? Math.max(0, (now - t) / 36e5) : null; };
+
+// ---- Is the CRM copy delivering? Age of the newest lead and newest payment in it (not of the last sync, which stays fresh
+// while the leads stop), and whether the ads reported leads on the last two days. Stale = no CRM lead for 24 h while ads have some.
+export interface CrmFreshness { leadAgeH: number | null; paidAgeH: number | null; adsLeadsRecent: number; stale: boolean }
+export const CRM_STALE_HOURS = 24;
+export function crmFreshness(d: Dash, now: number = Date.now()): CrmFreshness | null {
+  const crm = (d as { crm?: CrmData }).crm;
+  if (!crm || crm.newest_lead_at === undefined) return null;   // an older build: nothing is claimed
+  const days = [...new Set((d.rows ?? []).map(r => String(r[1])))].sort().slice(-2);
+  let adsLeadsRecent = 0;
+  for (const r of d.rows ?? []) if (days.includes(String(r[1])) && d.ads?.[String(r[0])]) adsLeadsRecent += num(r[5]) + num(r[6]);
+  const leadAgeH = ageHours(crm.newest_lead_at, now);
+  return { leadAgeH, paidAgeH: ageHours(crm.newest_paid_at, now), adsLeadsRecent, stale: leadAgeH != null && leadAgeH >= CRM_STALE_HOURS && adsLeadsRecent > 0 };
+}
 const ratio = (a: number, b: number): number | null => (b ? a / b : null);
 
 // plat: one platform only (the funnel's filter). The CRM's paid_all has no ad, so then closings and paid are the ad-linked ones.

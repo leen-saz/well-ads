@@ -223,7 +223,11 @@ def attach(data, leads):
     data["crm"] = {"rows": out, "paid_all": paid_all(leads), "unmatched": unmatched, "total": len(leads), "stats": stats(leads, matched_ids),
                    "via_customer": via_customer,
                    "attribution": {"paid": sum(why.values()), "why": why, "unmatched_sources": dict(sorted(sources.items()))},
-                   "synced": datetime.now(RIYADH).isoformat(timespec="minutes"), "caveats": CAVEATS}
+                   "synced": datetime.now(RIYADH).isoformat(timespec="minutes"), "caveats": CAVEATS,
+                   # When the newest lead was created and the newest payment recorded (timestamps only): «synced» is when this
+                   # join ran, which stayed fresh for 15 days while the leads themselves stopped arriving
+                   "newest_lead_at": max((str(r.get("created_at")) for r in leads if r.get("created_at")), default=None),
+                   "newest_paid_at": max((str(r.get("paid_at")) for r in leads if is_paid(r) and r.get("paid_at")), default=None)}
     return data["crm"]
 
 

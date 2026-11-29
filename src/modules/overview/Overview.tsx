@@ -11,6 +11,7 @@ import { SectionCards } from './SectionCards';
 import { OverviewSkeleton } from './Skeletons';
 import { DeptsCard, HeatCard, PaceCard, ShareCard, WinsCard } from './AnalyticsCards';
 import { OutcomeCards } from './OutcomeCards';
+import { CrmStale } from './CrmStale';
 import { longDay } from './format';
 import { DeptFilter, readDept, writeDept } from './DeptFilter';
 import { deptOptions, filterDept, resolveDept } from './dept';
@@ -65,6 +66,8 @@ export default function Overview() {
           <PeriodFilter id="overview" def="30" ctx={ctx} onChange={setPeriod} />
         </div>
       </div>
+      {/* The whole CRM copy, not the department's slice: staleness is the sync's, not a department's */}
+      <CrmStale data={all} />
       {period && <>
       <SectionCards data={data} from={from} to={end} />
       <OutcomeCards data={data} from={from} to={end} />

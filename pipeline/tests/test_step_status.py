@@ -38,7 +38,7 @@ class StepStatusTests(unittest.TestCase):
 
     def test_merge_without_anything_is_safe(self):
         out = s.merge(self.p("missing.json"), self.p("missing2.json"), self.p("missing3.json"), self.p("o.json"))
-        self.assertEqual(out, {"built_at": None, "crm_present": False, "crm_synced": None, "steps": {}})
+        self.assertEqual(out, {"built_at": None, "crm_present": False, "crm_synced": None, "crm_newest_lead": None, "crm_newest_paid": None, "ads_leads_recent": None, "steps": {}})
 
     def test_the_file_holds_only_names_flags_and_times(self):
         s.record("crm", False, self.p("s.json"), at="2026-11-01T00:00:00Z")
@@ -47,3 +47,11 @@ class StepStatusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdsLeadsRecent(unittest.TestCase):
+    def test_sums_leads_on_the_last_two_days_only(self):
+        import step_status
+        d = {"rows": [["a", "2026-11-26", 1, 1, 1, 9, 0], ["a", "2026-11-27", 1, 1, 1, 4, 0], ["a", "2026-11-28", 1, 1, 1, 3, 0]]}
+        self.assertEqual(step_status.ads_leads_recent(d), 7)
+        self.assertIsNone(step_status.ads_leads_recent({}))

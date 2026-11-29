@@ -14,6 +14,25 @@ from datetime import date, datetime, timedelta, timezone
 
 RIYADH = timezone(timedelta(hours=3))
 ALERT_HOURS = {9, 13, 17, 21}
+DASH_PATH = os.path.join("web", "public", "dash.json")   # the built site data (the workflow runs this from pipeline/)
+
+
+def crm_stale(dash, now, hours=24):
+    """A problem line when the newest CRM lead is older than `hours` while the ads report leads on the last two days
+    (dash.json, the built site data). None when fine or when the build has no CRM block (nothing is claimed then)."""
+    crm = (dash or {}).get("crm") or {}
+    newest = crm.get("newest_lead_at")
+    if not newest:
+        return None
+    try:
+        age = (now - datetime.fromisoformat(str(newest).replace("Z", "+00:00"))).total_seconds() / 3600
+    except ValueError:
+        return None
+    rows = [r for r in (dash.get("rows") or []) if isinstance(r, list) and len(r) > 5]
+    days = sorted({str(r[1]) for r in rows})[-2:]
+    if age >= hours and any((r[5] or 0) > 0 for r in rows if str(r[1]) in days):
+        return f"الـCRM: آخر ليد وصل قبل {age / 24:.0f} يوم والإعلانات تجيب ليدز جديدة (مزامنة الليدز واقفة)"
+    return None
 
 
 def check(data, now):
@@ -42,6 +61,9 @@ def check(data, now):
     for camp, sp in sorted(spent.items(), key=lambda x: -x[1])[:10]:
         # The notes go to the public Actions log and step summary: the spend only with PIPELINE_DEBUG=1
         notes.append(f"حملة بدون قسم واضح من اسمها: {camp}" + (f" (صرف {sp:.0f} ريال آخر 7 أيام)" if os.environ.get("PIPELINE_DEBUG") == "1" else " (صرفت آخر 7 أيام)"))
+    stale = crm_stale(load(DASH_PATH), now)
+    if stale:
+        problems.append(stale)
     return problems, notes
 
 

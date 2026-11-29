@@ -24,6 +24,15 @@ describe('dataStatus', () => {
     expect((await dataStatus(bucket({ dash: ago(1), status: { crm_present: false, crm_synced: null } }), NOW)).warnings).toEqual(['crm_missing']);
     expect((await dataStatus(bucket({ dash: ago(1), status: { crm_present: true, crm_synced: ago(30) } }), NOW)).warnings).toEqual(['crm_old']);
   });
+  it('ads report leads but the newest CRM lead is over 24 h old: crm_leads_stale, even though the sync itself ran an hour ago', async () => {
+    const st = { crm_present: true, crm_synced: ago(1), crm_newest_lead: ago(30), crm_newest_paid: ago(400), ads_leads_recent: 40 };
+    const s = await dataStatus(bucket({ dash: ago(1), status: st }), NOW);
+    expect(s.warnings).toEqual(['crm_leads_stale']);
+    expect(s).toMatchObject({ level: 'warn', crm_newest_lead_age_hours: 30, crm_newest_paid_age_hours: 400 });
+    // no ad leads (a quiet weekend) or a fresh lead: nothing to say
+    expect((await dataStatus(bucket({ dash: ago(1), status: { ...st, ads_leads_recent: 0 } }), NOW)).warnings).toEqual([]);
+    expect((await dataStatus(bucket({ dash: ago(1), status: { ...st, crm_newest_lead: ago(2) } }), NOW)).warnings).toEqual([]);
+  });
   it('a failed dispatch is a warning even while the data is still fresh', async () => {
     const s = await dataStatus(bucket({ dash: ago(1), refresh: { at: ago(0.2), ok: false, status: 403 } }), NOW);
     expect(s).toMatchObject({ level: 'warn', warnings: ['dispatch_failed'], dispatch: 'failed' });
