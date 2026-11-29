@@ -4,7 +4,7 @@
 import type { StepKey } from './contract';
 
 export type Raw = { ads?: Record<string, { platform?: string; goal?: string }>; rows?: unknown[][]; rows_cols?: { k: string[]; d: string[]; c: number[][] };
-  crm?: { rows?: unknown[][]; paid_all?: unknown[][] }; range?: { start?: string; end?: string } };
+  crm?: { rows?: unknown[][]; paid_all?: unknown[][]; newest_lead_at?: string | null; newest_paid_at?: string | null }; range?: { start?: string; end?: string } };
 
 const n = (v: unknown): number => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 const HIDDEN = ['audience_network', 'meta_whatsapp'];
