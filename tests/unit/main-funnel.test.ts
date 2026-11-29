@@ -74,7 +74,7 @@ describe('main dashboard: customer journey', () => {
   it('the same verdict as Overview for the same numbers (one rules file)', () => {
     const f = page({ crm: tiedCrm, max: '2026-12-15' }), a = { ...base, ctr: 0.5, clicks: 1000, impr: 200000 };
     const mine = f.funJudge(a);
-    const theirs = J.judge({ top: { impr: 200000, clicks: 1000, results: 90, leads: 70, spend: 15000, cpl: 50 },
+    const theirs = J.judge({ top: { impr: 200000, clicks: 1000, results: 90, spend: 15000, cpl: 50 },
       sale: { crm: true, results: 90, spend: 15000, closings: 8, paid: 12000, adClosings: 6, adLeads: 60, wide: false },
       cohort: J.cohort([['2026-10-05', 90]], tiedCrm.paid_all.map(r => [r[0], r[1]] as [string, string]), '2026-10-01', '2026-10-30', '2026-12-15', 30) }, J.targets(), 'ar', {
       pct: v => `${Number(v.toFixed(Math.abs(v) < 0.1 ? 3 : 2)).toLocaleString('en-US', { maximumFractionDigits: 3 })}%`, sar: v => v.toFixed(0), x: v => v.toFixed(2), qty: v => String(v), num: (v, d) => v.toFixed(d) });
