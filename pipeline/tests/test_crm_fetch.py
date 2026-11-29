@@ -299,7 +299,7 @@ class ResilientSync(unittest.TestCase):
         self.assertLess(len(incr), 8)     # not 77 pages
         created = [q for q in crm.requests if "created_from" in q]
         self.assertTrue(created)
-        self.assertIn("N1", [i for b in db.lead_batches for i in b])
+        self.assertIn("L-N1", [i for b in db.lead_batches for i in b])
         # the checkpoint moved past the stuck value
         self.assertGreater(fetch._dt(db.row["last_updated_at"]), fetch._dt(LAST))
 
