@@ -6,6 +6,7 @@
 - منصة فشل سحبها.
 - بيانات تيك توك (روتين موج) متأخرة أكثر من 6 ساعات.
 - منصة آخر يوم فيها أقدم من أمس.
+- نشر موقوف بحارس نزول الإعلانات المفعّلة (ينبّه فوراً بأي ساعة).
 - حملات صرفت آخر 7 أيام وما انعرف قسمها من اسمها (تحتاج تسمية صح).
 """
 import json, os, sys
@@ -54,16 +55,35 @@ def load(path="data.json"):
         return None
 
 
+def blocked_publish(path="live-drop.json"):
+    """Platforms whose live ads dropped by more than half, so fetch_data.py refused to publish (it writes this marker before exiting).
+    Returns a problem line or None. Needs no figures, only platform names."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    names = [str(n) for n in (d.get("blocked") or []) if n] if isinstance(d, dict) else []
+    if not names:
+        return None
+    return ("النشر موقوف: الإعلانات المفعّلة نزلت أكثر من النصف في " + "، ".join(names) +
+            " والداشبورد ما انحدّث. إذا النزول حقيقي شغّل refresh يدوياً مع live_drop_reason، وإذا لا راجع المنصة.")
+
+
 def main():
     data = load()
     now = datetime.now(RIYADH)
     problems, notes = check(data, now) if data is not None else (["ما فيه ملف بيانات لهذا التشغيل: خطوة سابقة فشلت قبل ما تكتبه"], [])
+    block = blocked_publish()
+    if block:
+        problems.insert(0, block)
     lines = ["## صحة البيانات", ""] + ([f"- ❌ {p}" for p in problems] or ["- ✅ كل المنصات محدّثة"]) + [""] + [f"- ⚠️ {n}" for n in notes]
     print("\n".join(lines))
     out = os.environ.get("GITHUB_STEP_SUMMARY")
     if out:
         open(out, "a", encoding="utf-8").write("\n".join(lines) + "\n")
-    if problems and (now.hour in ALERT_HOURS or os.environ.get("HEALTH_ALWAYS")):
+    # A blocked publish alerts at once, in any hour (the 4-times-a-day throttle left it unseen for up to 53 hours)
+    if problems and (block or now.hour in ALERT_HOURS or os.environ.get("HEALTH_ALWAYS")):
         sys.exit(1)
 
 
