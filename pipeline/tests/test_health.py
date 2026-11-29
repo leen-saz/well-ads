@@ -18,6 +18,15 @@ class Health(unittest.TestCase):
         self.assertIsNone(health.load(f.name))
         os.unlink(f.name)
 
+    def test_crm_stale_when_ads_have_leads_but_the_crm_has_none_for_a_day(self):
+        rows = [["m1", "2026-10-28", 10, 1, 1, 5, 0], ["m1", "2026-10-29", 10, 1, 1, 6, 0]]
+        d = {"rows": rows, "crm": {"newest_lead_at": "2026-10-20T09:00:00Z"}}
+        self.assertIn("9", health.crm_stale(d, NOW))
+        self.assertIsNone(health.crm_stale({"rows": rows, "crm": {"newest_lead_at": "2026-10-29T08:00:00Z"}}, NOW))
+        self.assertIsNone(health.crm_stale({"rows": [["m1", "2026-10-29", 10, 1, 1, 0, 0]], "crm": {"newest_lead_at": "2026-10-20T09:00:00Z"}}, NOW))
+        self.assertIsNone(health.crm_stale({"rows": rows, "crm": {}}, NOW))
+        self.assertIsNone(health.crm_stale(None, NOW))
+
     def test_clean(self):
         d = {"platforms": {"meta": {"ok": True, "coverage_end": "2026-10-29"}, "tiktok": {"ok": True, "synced_at": "2026-10-29T12:00+03:00"}}, "ads": {}, "rows": []}
         self.assertEqual(health.check(d, NOW), ([], []))

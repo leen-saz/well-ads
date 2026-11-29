@@ -8,7 +8,7 @@ export interface StatusBucket {
   get?(key: string): Promise<{ text(): Promise<string> } | null>;
   put?(key: string, value: string, o?: { httpMetadata?: { contentType: string } }): Promise<unknown>;
 }
-export type DataWarning = 'no_data' | 'data_old' | 'data_very_old' | 'crm_missing' | 'crm_old' | 'dispatch_failed' | 'step_failed';
+export type DataWarning = 'no_data' | 'data_old' | 'data_very_old' | 'crm_missing' | 'crm_old' | 'dispatch_failed' | 'step_failed' | 'crm_leads_stale';
 // The non-blocking pipeline steps (pipeline/step_status.py): the run goes on when one fails, so each reports its own result
 export const STEP_NAMES = ['tiktok', 'crm', 'suggest', 'learn', 'critic', 'execute'] as const;
 export type StepName = (typeof STEP_NAMES)[number];
@@ -18,6 +18,9 @@ export interface DataStatus {
   warnings: DataWarning[];
   dash_age_hours: number | null;
   crm_age_hours: number | null;
+  // Age of the newest lead and the newest payment in the CRM copy (not of the last sync). The ads' recent lead count stays inside (no figures here)
+  crm_newest_lead_age_hours: number | null;
+  crm_newest_paid_age_hours: number | null;
   dispatch: 'ok' | 'failed' | 'unknown';
   dispatch_at: string | null;
   steps: Partial<Record<StepName, StepState>>;
@@ -28,6 +31,8 @@ export const REFRESH_STATUS_KEY = 'site/refresh-status.json';
 export const WARN_HOURS = 3;
 export const STALE_HOURS = 6;
 const CRM_WARN_HOURS = 6;
+// The ads report new leads but the CRM copy has none for this long: the lead sync is not delivering
+export const CRM_LEADS_STALE_HOURS = 24;
 
 const hours = (iso: string | null | undefined, now: number): number | null => {
   const t = iso ? Date.parse(iso) : NaN;
@@ -38,11 +43,11 @@ async function json<T>(b: StatusBucket, key: string): Promise<T | null> {
 }
 
 export async function dataStatus(files: StatusBucket | undefined, now = Date.now()): Promise<DataStatus> {
-  if (!files?.head) return { level: 'unknown', warnings: [], dash_age_hours: null, crm_age_hours: null, dispatch: 'unknown', dispatch_at: null, steps: {} };
+  if (!files?.head) return { level: 'unknown', warnings: [], dash_age_hours: null, crm_age_hours: null, crm_newest_lead_age_hours: null, crm_newest_paid_age_hours: null, dispatch: 'unknown', dispatch_at: null, steps: {} };
   let uploaded: string | null = null;
   try { uploaded = (await files.head('site/dash.json'))?.uploaded.toISOString() ?? null; } catch { /* unreadable: treated as no data */ }
   const [st, disp] = await Promise.all([
-    json<{ crm_present?: boolean; crm_synced?: string | null; steps?: Record<string, { ok?: boolean | null; at?: string | null; last_ok?: string | null }> }>(files, 'site/data-status.json'),
+    json<{ crm_present?: boolean; crm_synced?: string | null; crm_newest_lead?: string | null; crm_newest_paid?: string | null; ads_leads_recent?: number | null; steps?: Record<string, { ok?: boolean | null; at?: string | null; last_ok?: string | null }> }>(files, 'site/data-status.json'),
     json<{ at?: string; ok?: boolean }>(files, REFRESH_STATUS_KEY),
   ]);
   const warnings: DataWarning[] = [];
@@ -56,6 +61,9 @@ export async function dataStatus(files: StatusBucket | undefined, now = Date.now
     if (st.crm_present === false) warnings.push('crm_missing');
     else if (crm != null && crm >= CRM_WARN_HOURS) warnings.push('crm_old');
   }
+  const newestLead = hours(st?.crm_newest_lead, now), newestPaid = hours(st?.crm_newest_paid, now);
+  const adsLeads = typeof st?.ads_leads_recent === 'number' ? st.ads_leads_recent : null;
+  if (st?.crm_present !== false && newestLead != null && newestLead >= CRM_LEADS_STALE_HOURS && (adsLeads ?? 0) > 0) warnings.push('crm_leads_stale');
   const steps: Partial<Record<StepName, StepState>> = {};
   for (const name of STEP_NAMES) {
     const x = st?.steps?.[name];
@@ -67,5 +75,5 @@ export async function dataStatus(files: StatusBucket | undefined, now = Date.now
   const dispatch = disp ? (disp.ok === false ? 'failed' : 'ok') : 'unknown';
   if (dispatch === 'failed') warnings.push('dispatch_failed');
   const level = warnings.includes('no_data') || warnings.includes('data_very_old') ? 'stale' : warnings.length ? 'warn' : 'ok';
-  return { level, warnings, dash_age_hours: dash, crm_age_hours: crm, dispatch, dispatch_at: disp?.at ?? null, steps };
+  return { level, warnings, dash_age_hours: dash, crm_age_hours: crm, crm_newest_lead_age_hours: newestLead, crm_newest_paid_age_hours: newestPaid, dispatch, dispatch_at: disp?.at ?? null, steps };
 }
