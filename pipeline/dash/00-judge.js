@@ -98,10 +98,16 @@ const JUDGE = (function(){
     // Lead to closing on the leads old enough to have closed, when there are enough of them; else the whole period, said so
     const matureOk = co && co.mature >= MIN.leads;
     const early = !!(co && !matureOk && co.young > 0);
+    // A period whose leads are mostly younger than the maturity window has not had time to close: its closings, cost per closing
+    // and return say nothing yet. Those steps get no verdict (they show «لسه بدري») instead of a «disaster» over a 0.
+    const immature = !!(co && co.young > 0 && (co.mature < MIN.leads || co.young > co.mature));
+    const SALE_KEYS = ['sale', 'cpa', 'roas'];
     const lc = fin(top.leadClicks) ? top.leadClicks : top.clicks;
     const now = {
       click: top.impr ? 100 * top.clicks / top.impr : null,
-      lead: lc ? 100 * top.results / lc : null,
+      // Form leads only over the clicks of the ads that can measure them (a chat is not a lead): the target is for leads.
+      // Callers that only know leads + chats (top.leads absent) keep the old numerator.
+      lead: lc ? 100 * (fin(top.leads) ? top.leads : top.results) / lc : null,
       sale: !sale.crm ? null : matureOk ? 100 * co.matureClosings / co.mature : allRate,
       cpl: fin(top.cpl) ? top.cpl : top.results ? top.spend / top.results : null,
       cpa: sale.crm && sale.closings ? sale.spend / sale.closings : null,
@@ -110,7 +116,7 @@ const JUDGE = (function(){
     // TikTok ads that open WhatsApp never report leads on the platform: they leave the click-to-lead and cost-per-lead math
     const waSpend = top.waSpend || 0, waOnly = waSpend > 0 && !(top.leadClicks > 0) && !(top.results > 0);
     const WA_NOTE = t('توجيه للواتساب، الليدز ما تنقاس من المنصة', 'Sent to WhatsApp, leads are not measured by the platform');
-    const size = { clicks: top.clicks || 0, leadClicks: lc || 0, leads: (r) => (r.scope === 'sale' ? sale.results : top.results) || 0 };
+    const size = { clicks: top.clicks || 0, leadClicks: lc || 0, leads: (r) => (r.scope === 'sale' ? sale.results : (fin(top.leads) ? top.leads : top.results)) || 0 };
     const fmtOf = r => (r.kind === 'rate' ? f.pct : r.kind === 'cost' ? f.sar : f.x);
     const rLead = fin(now.lead) ? now.lead : T.clickToLead, rSale = fin(now.sale) ? now.sale : T.leadToClose;
 
@@ -123,6 +129,8 @@ const JUDGE = (function(){
         return { ...base, level:'na', score:null, ratio:null, small:false, sar:null, confidence:'low', unattributed: r.key === 'sale', owner:pick(l, o.who), fix:pick(l, o.fix),
           line:`${label}: ${t('ما ينحكم، نظام العملاء مو موصول بهالأرقام.', 'cannot be judged, the CRM is not connected to these numbers.')}`, evidence:'', rule:'', change:'', range:null };
       }
+      if(immature && sale.crm && SALE_KEYS.includes(r.key)) return { ...base, level:'na', score:null, ratio:null, small:false, sar:null, confidence:'low', young:true,
+        line:`${label}: ${t(`لسه بدري، أغلب ليدز الفترة أحدث من ${T.maturityDays} يوم والإقفالات ما نضجت بعد.`, `too early: most of the period's leads are younger than ${T.maturityDays} days, so closings have not matured yet.`)}`, evidence:'', rule:'', change:'', range:null };
       if(waOnly && (r.key === 'lead' || r.key === 'cpl')) return { ...base, level:'na', score:null, ratio:null, small:false, sar:null, confidence:'low', waDest:true,
         line:`${label}: ${WA_NOTE}.`, evidence:'', rule:'', change:'', range:null };
       if(!fin(v) || !fin(target)) return { ...base, level:'na', score:null, ratio:null, small:false, sar:null, confidence:'low',
@@ -173,7 +181,7 @@ const JUDGE = (function(){
     // End to end: closings per 100,000 impressions against the product of the three rate targets. Only when both ends
     // are the same ads (no platform filter): the CRM can't split closings by platform.
     let e2e = null;
-    if(sale.crm && !sale.wide && top.impr){
+    if(sale.crm && !sale.wide && top.impr && !immature){
       const per = 1e5 * (sale.closings || 0) / top.impr, tg = 1e5 * (T.ctr / 100) * (T.clickToLead / 100) * (T.leadToClose / 100), lv = band(per / tg);
       e2e = { now: per, target: tg, level: lv,
         line: t(`من الظهور للإقفالة: كل 100 ألف ظهور ← ${f.num(per, 1)} إقفالة مقابل هدف ${f.num(tg, 1)}: ${SEV[lv][0]}.`, `Impression to closing: ${f.num(per, 1)} closings per 100,000 impressions vs a target of ${f.num(tg, 1)}: ${SEV[lv][1]}.`) };
@@ -209,8 +217,9 @@ const JUDGE = (function(){
     const wa = waSpend > 0 ? { spend: waSpend, clicks: top.waClicks || 0, cpc: top.waClicks ? waSpend / top.waClicks : null, only: waOnly,
       line: `${WA_NOTE}${top.waClicks ? t(`: نحكم عليها بالنقرات (${f.qty(top.waClicks)}) وتكلفة النقرة (${f.sar(waSpend / top.waClicks)})`, `: judged on clicks (${f.qty(top.waClicks)}) and cost per click (${f.sar(waSpend / top.waClicks)})`) : ''}.` } : null;
     // The headline: what one paying customer costs (spend ÷ paid closings) against its target. Not linked is not zero.
-    const head = payer(sale, tgt.cpa, l, f);
-    const common = { steps, e2e, losses, biggest, trust, cohort: coh, unlinked, targets: tgt, wa, payer: head };
+    const head = immature && sale.crm ? { value:null, target:null, level:'na', text:t('لسه بدري', 'Too early'), closings:sale.closings || 0, young:true,
+      note:t(`ليدز الفترة أحدث من ${T.maturityDays} يوم، الإقفالات ما نضجت.`, `The period's leads are younger than ${T.maturityDays} days; closings have not matured.`) } : payer(sale, tgt.cpa, l, f);
+    const common = { steps, e2e, losses, biggest, trust, cohort: coh, unlinked, targets: tgt, wa, payer: head, immature: immature && !!sale.crm };
     if(!top1) return { ...common, level:'na', step:null, stage:'', title:t('ما فيه أرقام كفاية للتحليل', 'Not enough numbers to judge'), owner:null, why:'', todo:'', evidence:'', sar:null, confidence:'low', rule:'', change:'' };
     if(top1.level === 'fine') return { ...common, level:'fine', step:null, stage:'', title:t('لا توجد مشكلة', 'No problem'), owner:null,
       why:t('كل خطوة على هدفها أو أحسن.', 'Every step meets its target.'), todo:t('كمّل على نفس الخطة.', 'Keep the plan.'), evidence:'', sar:null,

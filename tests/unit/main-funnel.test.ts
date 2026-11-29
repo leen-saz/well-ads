@@ -14,12 +14,12 @@ type Api = { FUN: { MIN: number; MAX: number }; funShape: Fn; funPath: Fn; funX:
 // The period's rows match `base` below: one ad, one day
 const ROWS = [['a', '2026-10-05', 15000, 200000, 3000, 70, 20]];
 // The page's script runs with these names in scope (no Node typings in this project, so no node:vm)
-function page(over: { crm?: unknown; rows?: unknown[][]; LANG?: string } = {}) {
+function page(over: { crm?: unknown; rows?: unknown[][]; LANG?: string; max?: string } = {}) {
   const fmt = (n: number | null, d = 0) => (n == null || !isFinite(n) ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }));
   const lang = over.LANG ?? 'ar';
   const scope: Record<string, unknown> = {
     D: { rows: over.rows ?? ROWS, crm: over.crm }, ADS: { a: { platform: 'facebook', goal: 'lead' } },
-    S: { from: '2026-10-01', to: '2026-10-30', crmBy: 'lead', plat: 'all', stat: 'all', dept: '', camp: '', goal: '', fmt: '' }, MAX: '2026-10-30',
+    S: { from: '2026-10-01', to: '2026-10-30', crmBy: 'lead', plat: 'all', stat: 'all', dept: '', camp: '', goal: '', fmt: '' }, MAX: over.max ?? '2026-10-30',
     LANG: lang, JUDGE: J, render: () => {}, document: { addEventListener: () => {} }, localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     matchesSlice: () => true, tr: (s: string) => s, ui: (ar: string, en: string) => (lang === 'en' ? en : ar), money: () => 'ريال', fmt,
     qty: (n: number) => fmt(n), sar: (n: number | null) => (n == null ? '—' : fmt(n, 2)), pct: (n: number | null) => (n == null ? '—' : fmt(n, 2) + '%'),
@@ -48,7 +48,8 @@ describe('main dashboard: customer journey', () => {
 
   it('paid closings in the CRM with none tied to an ad: sales are still judged on the whole CRM; only the ads\' own figures are «غير مربوط»', () => {
     const crm = { rows: [['a', '2026-10-05', '', false, 0]], paid_all: Array.from({ length: 45 }, () => ['2026-10-05', '2026-10-06', 900, 'manual']) };
-    const f = page({ crm }), a = { ...base, booked: 0, closeRate: 0, allPaidN: 45 };
+    // max later than the leads by over 30 days: they are mature (a young period is «لسه بدري», covered in maturity.test.ts)
+    const f = page({ crm, max: '2026-12-15' }), a = { ...base, booked: 0, closeRate: 0, allPaidN: 45 };
     const v = f.funJudge(a), sale = v.steps.find(s => s.key === 'sale')!;
     expect(sale).toMatchObject({ unattributed: false });
     expect(sale.line).toContain('مقابل هدف 8%');
@@ -71,11 +72,11 @@ describe('main dashboard: customer journey', () => {
   });
 
   it('the same verdict as Overview for the same numbers (one rules file)', () => {
-    const f = page({ crm: tiedCrm }), a = { ...base, ctr: 0.5, clicks: 1000, impr: 200000 };
+    const f = page({ crm: tiedCrm, max: '2026-12-15' }), a = { ...base, ctr: 0.5, clicks: 1000, impr: 200000 };
     const mine = f.funJudge(a);
-    const theirs = J.judge({ top: { impr: 200000, clicks: 1000, results: 90, spend: 15000, cpl: 50 },
+    const theirs = J.judge({ top: { impr: 200000, clicks: 1000, results: 90, leads: 70, spend: 15000, cpl: 50 },
       sale: { crm: true, results: 90, spend: 15000, closings: 8, paid: 12000, adClosings: 6, adLeads: 60, wide: false },
-      cohort: J.cohort([['2026-10-05', 90]], tiedCrm.paid_all.map(r => [r[0], r[1]] as [string, string]), '2026-10-01', '2026-10-30', '2026-10-30', 30) }, J.targets(), 'ar', {
+      cohort: J.cohort([['2026-10-05', 90]], tiedCrm.paid_all.map(r => [r[0], r[1]] as [string, string]), '2026-10-01', '2026-10-30', '2026-12-15', 30) }, J.targets(), 'ar', {
       pct: v => `${Number(v.toFixed(Math.abs(v) < 0.1 ? 3 : 2)).toLocaleString('en-US', { maximumFractionDigits: 3 })}%`, sar: v => v.toFixed(0), x: v => v.toFixed(2), qty: v => String(v), num: (v, d) => v.toFixed(d) });
     expect(mine.level).toBe(theirs.level);
     expect(mine.step).toBe(theirs.step);
