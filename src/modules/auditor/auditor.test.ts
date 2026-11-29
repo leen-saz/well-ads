@@ -96,7 +96,7 @@ describe('auditor: a deliberately corrupted verdict is caught', () => {
     expect(r.steps.click!.status).toBe('contradicted');
     expect(ids(r)).toContain('mismatch_now');
     // One status for the screen: never «confirmed» while a step is contradicted, even though the headline's own findings are clean
-    expect(r.verdict.status).not.toBe('contradicted');
+    expect(ids({ findings: r.verdict.findings } as ReturnType<typeof audit>)).not.toContain('mismatch_now');
     expect(r.status).toBe('contradicted');
     expect(r.others.contradicted).toContain('click');
     // (chain_product needs the sale figure, which the adapter leaves out: the judge reads it on the whole CRM)
