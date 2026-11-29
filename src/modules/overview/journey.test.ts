@@ -54,9 +54,11 @@ describe('overview: customer journey', () => {
   for (const [view, from, to] of [['overview 7d', '2026-10-15', '2026-10-21'], ['overview 30d', '2026-09-22', '2026-10-21'], ['overview last month', '2026-09-01', '2026-09-30']] as const) {
     it(`same numbers as the analytics page (${view})`, () => {
       const page = shown(view), mine = stat(journey(outcome(FX, from, to)));
-      const labels: [string, string][] = [['الظهور', 'الظهور'], ['تكلفة الألف ظهور', 'تكلفة الألف ظهور'], ['نسبة النقر', 'نسبة النقر'],
-        ['نقرات الرابط والسوايب', 'نقرات الرابط والسوايب'], ['تكلفة النقرة', 'تكلفة النقرة'], ['من نقرة إلى ليد', 'من نقرة إلى ليد أو محادثة'],
-        ['الليدز', 'الليدز'], ['تكلفة الليد', 'تكلفة الليد'], ['محادثات واتساب وماسنجر', 'محادثات واتساب وماسنجر']];
+      // The main page's own labels on the left; here the labels carry their basis, and the click-to-lead rate is the
+      // lead-ads-only one, so the main page's «lead or chat» rate is compared with our reference line.
+      const labels: [string, string][] = [['الظهور', 'الظهور'], ['تكلفة الألف ظهور', 'تكلفة الألف ظهور (الصرف ÷ الظهور)'], ['نسبة النقر', 'نسبة النقر'],
+        ['نقرات الرابط والسوايب', 'نقرات الرابط والسوايب'], ['تكلفة النقرة', 'تكلفة النقرة (الصرف ÷ النقرات)'], ['من نقرة إلى ليد', 'من نقرة إلى ليد أو محادثة (للمعلومة)'],
+        ['الليدز', 'ليدز النماذج'], ['تكلفة الليد', 'تكلفة الليد (صرف حملات الليدز ÷ ليدزها)'], ['محادثات واتساب وماسنجر', 'محادثات واتساب وماسنجر (منفصلة عن الليدز)']];
       for (const [theirs, ours] of labels) {
         expect(page[theirs], theirs).not.toBeUndefined();
         expect(mine[ours], ours).toBeCloseTo(page[theirs] as number, 1);

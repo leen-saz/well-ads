@@ -47,12 +47,22 @@ def run(step, cmd, path=DEFAULT_FILE):
     return code
 
 
+def ads_leads_recent(dash):
+    """Leads the ad platforms report on the last two days of the data (a number only): the CRM should show new leads too."""
+    rows = [r for r in (dash.get("rows") or []) if isinstance(r, list) and len(r) > 5]
+    if not rows:
+        return None
+    days = sorted({str(r[1]) for r in rows})[-2:]
+    return sum(r[5] or 0 for r in rows if str(r[1]) in days)
+
+
 def merge(steps_path, prev_path, dash_path, out_path):
     """The new data-status.json. A step that did not run this time (an earlier step stopped the job) keeps its previous entry."""
     cur, prev = load(steps_path), (load(prev_path).get("steps") or {})
     dash = load(dash_path)
     crm = dash.get("crm") or {}
-    out = {"built_at": dash.get("generated_at"), "crm_present": bool(crm), "crm_synced": crm.get("synced"), "steps": {}}
+    out = {"built_at": dash.get("generated_at"), "crm_present": bool(crm), "crm_synced": crm.get("synced"),
+           "crm_newest_lead": crm.get("newest_lead_at"), "crm_newest_paid": crm.get("newest_paid_at"), "ads_leads_recent": ads_leads_recent(dash), "steps": {}}
     for name in STEPS:
         old = prev.get(name) if isinstance(prev.get(name), dict) else {}
         c = cur.get(name)

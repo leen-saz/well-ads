@@ -804,6 +804,13 @@ def main():
         names = {"m": "meta", "g": "google", "s": "snap", "t": "tiktok", "*": "all platforms"}
         print("الإعلانات المفعّلة نزلت أكثر من النصف عن السحب السابق (" + ", ".join(names.get(d, d) for d in drops) +
               "). لن يُنشر هذا السحب. إذا النزول حقيقي أعد التشغيل مع LIVE_DROP_REASON (live_drop_reason في refresh.yml).", file=sys.stderr)
+        # health.py (always runs after this step) reads this marker and alerts at once, in any hour: a blocked publish
+        # used to leave the site stale for 22-53 hours with no email. Platform names only, no figures.
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(DATA_PATH)), "live-drop.json"), "w", encoding="utf-8") as f:
+                json.dump({"blocked": [names.get(d, d) for d in drops], "at": datetime.now(RIYADH).isoformat(timespec="minutes")}, f)
+        except OSError:
+            pass
         sys.exit(1)
     tmp = DATA_PATH + ".tmp"
     json.dump(data, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

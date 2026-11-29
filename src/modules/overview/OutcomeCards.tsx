@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { type Dash, platformNameIn } from './numbers';
 import { NO_PREV, NO_PREV_EN, compareWindow } from './compare';
-import { type CrmBy, type JStat, type Outcome, journey, order, outcome } from './analytics';
+import { type CrmBy, type JStat, type Outcome, journey, order, outcome, sourceReturn } from './analytics';
 import { type Targets, J, configTargets, formats, judgeFunnel, resolveTargets, saveTargets, savedTargets } from './judge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -37,8 +37,13 @@ function Stat({ label, value, now, was, lowerIsBetter, big }: { label: string; v
 }
 
 export function OutcomeCards({ data, from, to }: Props) {
-  const [by, setBy] = React.useState<CrmBy>('lead');
+  // Payment day by default: counting by the lead's day shows 0 for every recent period (its leads have not matured yet)
+  const [by, setBy] = React.useState<CrmBy>('paid');
   const a = outcome(data, from, to, by);
+  // A period whose leads are mostly younger than the maturity window: return and cost per customer are «لسه بدري», not a verdict
+  const young = judgeFunnel(data, from, to, by, undefined, resolveTargets(data, savedTargets())).immature;
+  const src = sourceReturn(data, from, to, by).filter(x => x.paid > 0);
+  const early = T('لسه بدري', 'Too early');
   // Last month's same days; none when that window is outside the data, has a platform gap or holds nothing (compare.ts)
   const win = compareWindow(data, from, to);
   const b: Partial<Outcome> = win ? outcome(data, win.from, win.to, by) : {};
@@ -65,10 +70,20 @@ export function OutcomeCards({ data, from, to }: Props) {
           {crm && <>
             <Stat big label={T('الإقفالات', 'Closings')} value={qty(a.closings)} now={a.closings} was={v('closings')} lowerIsBetter={false} />
             <Stat big label={T('المدفوع', 'Paid')} value={sar(a.paid)} now={a.paid} was={v('paid')} lowerIsBetter={false} />
-            <Stat big label={T('العائد على الصرف', 'Return on spend')} value={a.closings ? x2(a.mer) : T('لا توجد إقفالات', 'No closings')} now={a.mer} was={v('mer')} lowerIsBetter={false} />
-            <Stat big label={T('تكلفة العميل', 'Cost per customer')} value={a.closings ? sar(a.cac) : T('لا توجد إقفالات', 'No closings')} now={a.cac} was={v('cac')} lowerIsBetter />
+            <Stat big label={T('العائد على الصرف', 'Return on spend')} value={young ? early : a.closings ? x2(a.mer) : T('لا توجد إقفالات', 'No closings')} now={young ? null : a.mer} was={young ? null : v('mer')} lowerIsBetter={false} />
+            <Stat big label={T('تكلفة العميل', 'Cost per customer')} value={young ? early : a.closings ? sar(a.cac) : T('لا توجد إقفالات', 'No closings')} now={young ? null : a.cac} was={young ? null : v('cac')} lowerIsBetter />
           </>}
         </CardContent>
+        {crm && young && <p className="px-6 text-sm text-muted-foreground">{T('العائد وتكلفة العميل «لسه بدري»: أغلب ليدز هالفترة أحدث من مدة نضج الإقفال، فإقفالاتها ما اكتملت. الإقفالات والمدفوع المعروضة حسب يوم الدفع.', 'Return and cost per customer are «too early»: most leads of this period are younger than the closing-maturity window, so their closings are not complete. Closings and paid are counted by payment day.')}</p>}
+        {crm && !!src.length && (
+          <div className="grid gap-1 px-6 text-sm">
+            <span className="font-semibold">{T('العائد حسب المصدر', 'Return by source')}</span>
+            <span className="text-xs text-muted-foreground">{T('مدفوع المصدر في نظام العملاء ÷ صرف نفس المنصة. يظهر لأن أغلب الإقفالات منسوبة للمصدر فقط وما تنربط بإعلان.', 'What the CRM says the source paid ÷ that platform’s spend. Shown because most closings are tied to a source only, not to an ad.')}</span>
+            <ul className="m-0 grid list-none gap-0.5 p-0">
+              {src.map(x => <li key={x.family} className="tabular-nums">{platformNameIn(x.family, pageLang())}: <b>{young ? early : x.roas != null ? x2(x.roas) : '—'}</b> · {qty(x.closings)} {T('إقفالة', 'closings')} · {sar(x.paid)} ÷ {sar(x.spend)} · {T('مربوط بإعلان', 'tied to an ad')}: {qty(x.adLinked)}</li>)}
+            </ul>
+          </div>
+        )}
         {!win && <p className="px-6 text-sm text-muted-foreground">{T(NO_PREV, NO_PREV_EN)}</p>}
       </Card>
       <JourneyCard data={data} from={from} to={to} by={by} />
