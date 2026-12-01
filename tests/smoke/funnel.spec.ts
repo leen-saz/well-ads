@@ -149,3 +149,16 @@ test('375 px: the funnel scrolls inside its card, the page does not scroll sidew
   expect(pageW).toBeLessThanOrEqual(375);
   expect(boxScroll).toBeGreaterThan(boxW);
 });
+
+// The Result card: by payment day the return and cost per customer are cash ÷ spend of the period (no «لسه بدري», a one-line note says what
+// they are); by lead day, with a young period, they stay «لسه بدري». The fixture's leads are all younger than the default 30-day window.
+test('result card: payment day shows return and cost per customer, lead day says «لسه بدري»', async ({ page, request }) => {
+  await open(page, request, withCrm());
+  const card = page.locator('[data-slot="card"]', { has: page.locator('[data-slot="card-title"]', { hasText: /^النتيجة$/ }) });
+  await expect(card.locator('[data-slot="toggle-group-item"]', { hasText: 'يوم الدفع' })).toHaveAttribute('data-state', 'on');
+  await expect(card).not.toContainText('لسه بدري');
+  await expect(card).toContainText('المدفوع في الفترة ÷ صرف الفترة');
+  await card.locator('[data-slot="toggle-group-item"]', { hasText: 'يوم الليد' }).click();
+  await expect(card).toContainText('لسه بدري');
+  await expect(card).not.toContainText('المدفوع في الفترة ÷ صرف الفترة');
+});

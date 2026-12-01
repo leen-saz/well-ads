@@ -88,6 +88,8 @@ const JUDGE = (function(){
   // in: { top: {impr, clicks, results, spend, cpl}, sale: {crm, results, spend, closings, paid, adClosings, adLeads, wide},
   //       cohort: cohort() | null }. sale.wide: the CRM side covers more than the filtered ads (a platform filter).
   // f: { pct(v), sar(v), x(v), qty(v) } in the page's own formats.
+  // One sentence for the cards and the judge: by payment day the return and cost per customer are not «too early»
+  const PAYDAY_NOTE = ['العائد وتكلفة العميل بيوم الدفع: المدفوع في الفترة ÷ صرف الفترة، ويشمل مدفوعات ليدز أقدم.', 'Return and cost per customer by payment day: cash in the period ÷ spend of the period, including payments from older leads.'];
   function judge(inp, T, l, f){
     const t = (ar, en) => (l === 'en' ? en : ar);
     const top = inp.top || {}, sale = inp.sale || {}, co = inp.cohort || null;
@@ -100,7 +102,9 @@ const JUDGE = (function(){
     const early = !!(co && !matureOk && co.young > 0);
     // A period whose leads are mostly younger than the maturity window has not had time to close: its closings, cost per closing
     // and return say nothing yet. Those steps get no verdict (they show «لسه بدري») instead of a «disaster» over a 0.
-    const immature = !!(co && co.young > 0 && (co.mature < MIN.leads || co.young > co.mature));
+    // By payment day (sale.payDay) the numbers are cash in the period ÷ spend of the period: they do not wait for the leads to mature.
+    const payDay = !!sale.payDay;
+    const immature = !payDay && !!(co && co.young > 0 && (co.mature < MIN.leads || co.young > co.mature));
     const SALE_KEYS = ['sale', 'cpa', 'roas'];
     const lc = fin(top.leadClicks) ? top.leadClicks : top.clicks;
     const now = {
@@ -219,7 +223,7 @@ const JUDGE = (function(){
     // The headline: what one paying customer costs (spend ÷ paid closings) against its target. Not linked is not zero.
     const head = immature && sale.crm ? { value:null, target:null, level:'na', text:t('لسه بدري', 'Too early'), closings:sale.closings || 0, young:true,
       note:t(`ليدز الفترة أحدث من ${T.maturityDays} يوم، الإقفالات ما نضجت.`, `The period's leads are younger than ${T.maturityDays} days; closings have not matured.`) } : payer(sale, tgt.cpa, l, f);
-    const common = { steps, e2e, losses, biggest, trust, cohort: coh, unlinked, targets: tgt, wa, payer: head, immature: immature && !!sale.crm };
+    const common = { steps, e2e, losses, biggest, trust, cohort: coh, unlinked, targets: tgt, wa, payer: head, immature: immature && !!sale.crm, payDayNote: payDay && sale.crm ? t(PAYDAY_NOTE[0], PAYDAY_NOTE[1]) : null };
     if(!top1) return { ...common, level:'na', step:null, stage:'', title:t('ما فيه أرقام كفاية للتحليل', 'Not enough numbers to judge'), owner:null, why:'', todo:'', evidence:'', sar:null, confidence:'low', rule:'', change:'' };
     if(top1.level === 'fine') return { ...common, level:'fine', step:null, stage:'', title:t('لا توجد مشكلة', 'No problem'), owner:null,
       why:t('كل خطوة على هدفها أو أحسن.', 'Every step meets its target.'), todo:t('كمّل على نفس الخطة.', 'Keep the plan.'), evidence:'', sar:null,
@@ -245,6 +249,6 @@ const JUDGE = (function(){
     return { value:v, target: ok ? target : null, level, text:f.sar(v), closings:sale.closings,
       note: ok ? `${t('الهدف', 'Target')} ${f.sar(target)}` : t('ما فيه هدف للتكلفة بعد.', 'No cost target yet.') };
   }
-  return { payer, DEFAULTS, FIELDS, MIN, BANDS, RULES, OWNERS, SEV, RANK, targets, cohort, judge, pick };
+  return { PAYDAY_NOTE, payer, DEFAULTS, FIELDS, MIN, BANDS, RULES, OWNERS, SEV, RANK, targets, cohort, judge, pick };
 })();
 if(typeof globalThis !== 'undefined') globalThis.WELL_JUDGE = JUDGE;
