@@ -1,5 +1,8 @@
 """عميل Supabase بسيط بمفتاح السيرفر. يرجع None إذا المفاتيح غايبة، والموديول يكمل بدون قاعدة."""
-import json, os, urllib.request
+import json, os, sys, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import egress  # noqa: E402
 
 
 class Supa:
@@ -17,9 +20,8 @@ class Supa:
         if prefer:
             h["Prefer"] = prefer
         r = urllib.request.Request(self.url + path, data=json.dumps(body).encode() if body is not None else None, method=method, headers=h)
-        with urllib.request.urlopen(r, timeout=30) as res:
-            t = res.read().decode()
-            return json.loads(t) if t else None
+        t = egress.open_response(r, path, 30).decode()   # gzip asked for and decoded; bytes counted
+        return json.loads(t) if t else None
 
     def audit(self, action, **fields):
         """سطر في audit_log باسم الموديول (للإضافة بس)."""
