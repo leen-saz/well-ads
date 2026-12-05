@@ -12,7 +12,7 @@ export interface Input {
   top: { impr: number; clicks: number; results: number; /** form leads only (results = leads + chats) */ leads?: number; spend: number; cpl: number | null;
     /** WhatsApp-destination ads (no platform leads): their spend and clicks, and the clicks of the ads that can report leads */
     waSpend?: number; waClicks?: number; leadClicks?: number };
-  sale: { crm: boolean; results: number; spend: number; closings: number; paid: number; adClosings: number; adLeads: number; wide: boolean };
+  sale: { crm: boolean; results: number; spend: number; closings: number; paid: number; adClosings: number; adLeads: number; wide: boolean; payDay?: boolean };
   cohort: Cohort | null;
 }
 export interface Step {
@@ -36,9 +36,11 @@ export interface Verdict {
   payer: Payer;
   /** most of the period's leads are younger than the maturity window: closings, cost per closing and return are not judged */
   immature: boolean;
+  payDayNote: string | null;
 }
 export interface Payer { value: number | null; target: number | null; level: Severity; text: string; closings: number; note: string; young?: boolean }
 export interface Judge {
+  PAYDAY_NOTE: [string, string];
   DEFAULTS: Targets; FIELDS: Field[]; MIN: { clicks: number; leads: number };
   SEV: Record<Severity, [string, string]>; RANK: Record<Severity, number>;
   RULES: { key: StepKey; owner: OwnerKey; kind: 'rate' | 'cost' | 'ratio'; target: string }[];
