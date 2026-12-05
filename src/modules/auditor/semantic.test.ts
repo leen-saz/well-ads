@@ -18,6 +18,10 @@ describe('auditor: semantic checks', () => {
     // the same claim on a mature period is not flagged
     const m = claimFromJudge(d, '2026-09-02', '2026-09-30'); m.steps.push({ key: 'roas', level: 'bad', unattributed: false, owner: 'x' });
     expect(ids(audit(d, m))).not.toContain('immature_period_judged');
+    // by payment day the figures are cash ÷ spend of the period, not «too early»: not challenged
+    const p = claimFromJudge(d, '2026-10-02', '2026-10-31', 'paid'); p.steps = p.steps.filter(x => x.key !== 'roas');
+    p.steps.push({ key: 'roas', level: 'bad', unattributed: false, owner: 'x' });
+    expect(ids(audit(d, p))).not.toContain('immature_period_judged');
   });
 
   it('a rate that counts chats held against a leads-only target', () => {

@@ -41,7 +41,9 @@ export function OutcomeCards({ data, from, to }: Props) {
   const [by, setBy] = React.useState<CrmBy>('paid');
   const a = outcome(data, from, to, by);
   // A period whose leads are mostly younger than the maturity window: return and cost per customer are «لسه بدري», not a verdict
-  const young = judgeFunnel(data, from, to, by, undefined, resolveTargets(data, savedTargets())).immature;
+  // Only by lead day: by payment day the figures are cash in the period ÷ spend of the period, whatever the leads' age (judge.ts)
+  const verdict = judgeFunnel(data, from, to, by, undefined, resolveTargets(data, savedTargets()));
+  const young = verdict.immature;
   const src = sourceReturn(data, from, to, by).filter(x => x.paid > 0);
   const early = T('لسه بدري', 'Too early');
   // Last month's same days; none when that window is outside the data, has a platform gap or holds nothing (compare.ts)
@@ -74,7 +76,8 @@ export function OutcomeCards({ data, from, to }: Props) {
             <Stat big label={T('تكلفة العميل', 'Cost per customer')} value={young ? early : a.closings ? sar(a.cac) : T('لا توجد إقفالات', 'No closings')} now={young ? null : a.cac} was={young ? null : v('cac')} lowerIsBetter />
           </>}
         </CardContent>
-        {crm && young && <p className="px-6 text-sm text-muted-foreground">{T('العائد وتكلفة العميل «لسه بدري»: أغلب ليدز هالفترة أحدث من مدة نضج الإقفال، فإقفالاتها ما اكتملت. الإقفالات والمدفوع المعروضة حسب يوم الدفع.', 'Return and cost per customer are «too early»: most leads of this period are younger than the closing-maturity window, so their closings are not complete. Closings and paid are counted by payment day.')}</p>}
+        {crm && young && <p className="px-6 text-sm text-muted-foreground">{T('العائد وتكلفة العميل «لسه بدري»: أغلب ليدز هالفترة أحدث من مدة نضج الإقفال، فإقفالاتها ما اكتملت. جرّب «يوم الدفع» تشوف النقد اللي دخل في الفترة.', 'Return and cost per customer are «too early»: most leads of this period are younger than the closing-maturity window, so their closings are not complete. Try «Payment day» for the cash that came in during the period.')}</p>}
+        {crm && verdict.payDayNote && <p className="px-6 text-sm text-muted-foreground">{verdict.payDayNote}</p>}
         {crm && !!src.length && (
           <div className="grid gap-1 px-6 text-sm">
             <span className="font-semibold">{T('العائد حسب المصدر', 'Return by source')}</span>
