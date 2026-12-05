@@ -33,7 +33,7 @@ export const PLATFORMS: Platform[] = [
     fields: [ID('GOOGLE_ADS_CUSTOMER_ID', 'رقم الحساب (Customer ID)', { placeholder: '123-456-7890' }), ID('GOOGLE_ADS_LOGIN_CUSTOMER_ID', 'رقم حساب المدير (MCC)', { optional: true }),
       F('GOOGLE_ADS_DEVELOPER_TOKEN', 'Developer Token'),
       F('GOOGLE_ADS_CLIENT_ID', 'OAuth Client ID', { manual: true }), F('GOOGLE_ADS_CLIENT_SECRET', 'OAuth Client Secret', { manual: true }), F('GOOGLE_ADS_REFRESH_TOKEN', 'Refresh Token', { manual: true })] },
-  { id: 'tiktok', name: 'TikTok', group: 'ads', fetch: true, mcp: true, docs: 'https://ads.tiktok.com/', help: 'زر "اربط" يسجّل دخولك على خدمة TikTok for Business الرسمية (بدون تطبيق مطوّرين). الدخول يخلص كل 30 يوم. وبعد ما يخلص يكمّل السحب بالطريقة القديمة، وأرقامك تتأخر لين تعيد الربط.', fields: [] },
+  { id: 'tiktok', name: 'TikTok', group: 'ads', fetch: true, mcp: true, docs: 'https://ads.tiktok.com/', help: 'زر "اربط" يسجّل دخولك على خدمة TikTok for Business الرسمية (بدون تطبيق مطوّرين). الدخول يتجدد تلقائياً كل ساعة مع السحب، وتشوف هنا آخر تجديد ناجح. لو رفضه تيك توك ينبهك النظام وتعيد الربط من هنا.', fields: [] },
   { id: 'x', name: 'X (تويتر)', group: 'ads', docs: 'https://developer.x.com/en/portal/dashboard', help: 'X Developer Portal ← تطبيق بصلاحية Ads API (مدفوع) ← Keys and tokens.',
     fields: [F('X_ADS_CONSUMER_KEY', 'API Key', { manual: true }), F('X_ADS_CONSUMER_SECRET', 'API Key Secret', { manual: true }), F('X_ADS_ACCESS_TOKEN', 'Access Token', { manual: true }), F('X_ADS_ACCESS_SECRET', 'Access Token Secret', { manual: true }), ID('X_ADS_ACCOUNT_ID', 'رقم الحساب الإعلاني')] },
   { id: 'linkedin', name: 'LinkedIn', group: 'ads', docs: 'https://www.linkedin.com/developers/apps', help: 'LinkedIn Developers ← تطبيق بمنتج Advertising API (يحتاج موافقة) ← Auth.',
@@ -225,7 +225,7 @@ export const OAUTH: Record<string, OAuthCfg> = {
   x: { v1: true, request: 'https://api.x.com/oauth/request_token', authorize: 'https://api.x.com/oauth/authorize', access: 'https://api.x.com/oauth/access_token',
     app: ['X_ADS_CONSUMER_KEY', 'X_ADS_CONSUMER_SECRET'], store: { token: 'X_ADS_ACCESS_TOKEN', secret: 'X_ADS_ACCESS_SECRET', id: 'X_ADS_CONSUMER_KEY', key: 'X_ADS_CONSUMER_SECRET' } },
   // TikTok: the official hosted MCP server (src/lib/mcp-oauth.ts). No developer app, no TikTok API token.
-  tiktok: { authorize: 'https://business-api.tiktok.com/portal/mcp-tt4b-authorize', app: [], mcpOAuth: true, expires: 'بعد 30 يوم',
+  tiktok: { authorize: 'https://business-api.tiktok.com/portal/mcp-tt4b-authorize', app: [], mcpOAuth: true,
     needs: ['TIKTOK_MCP_CLIENT_ID', 'TIKTOK_MCP_REFRESH_TOKEN'] },
 };
 

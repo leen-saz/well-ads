@@ -135,6 +135,18 @@ describe('TikTok MCP sign-in', () => {
     expect(puts).toEqual([{ p_name: 'TIKTOK_MCP_CLIENT_ID', p_value: 'cid-1' }, { p_name: 'TIKTOK_MCP_REFRESH_TOKEN', p_value: MCP_REFRESH }]);
     const log = JSON.stringify(calls.filter(c => c.url.includes('audit_log')));
     expect(log).not.toContain(MCP_REFRESH);
+    // no assumed 30-day lifetime: TikTok stated none, so no expiry is stored (and an old one is cleared)
+    const conn = calls.find(c => c.url.includes('/rest/v1/connections') && c.method === 'POST');
+    expect(JSON.parse(conn!.body)).toMatchObject({ platform: 'tiktok', expires_at: null });
+  });
+
+  it('stores the real expiry when the token response states the refresh token lifetime', async () => {
+    const { exchangeCode, refreshLife } = await import('../../src/lib/mcp-oauth');
+    const f = (async () => new Response(JSON.stringify({ access_token: 'a', refresh_token: 'r', refresh_token_expires_in: 86400 * 365 }), { status: 200 })) as unknown as typeof fetch;
+    expect(await exchangeCode({ clientId: 'c', code: 'x', verifier: 'v', redirect: 'https://x/cb' }, f)).toEqual({ refresh: 'r', refreshExpiresIn: 86400 * 365 });
+    expect(refreshLife({ refresh_expires_in: '3600' })).toBe(3600);
+    expect(refreshLife({ expires_in: 3600 } as never)).toBeNull();   // the access token's life is not the sign-in's
+    expect(refreshLife({ refresh_token_expires_in: 0 })).toBeNull();
   });
 
   it('rejects a bad state before calling TikTok or the vault', async () => {

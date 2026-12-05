@@ -2,7 +2,7 @@
 // change, a platform outage is not the account's fault, an expired token is final, nothing secret leaves.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as A from '../../src/lib/auth';
-import { step, probe, runAccountHealth, GRACE_MS, type Row } from '../../src/lib/account-health';
+import { step, probe, tiktokProbe, runAccountHealth, GRACE_MS, REFRESH_FRESH_MS, type Row, type Conn } from '../../src/lib/account-health';
 
 const T0 = Date.parse('2026-11-20T10:07:00Z');
 const H = 3600_000;
@@ -70,10 +70,46 @@ describe('probe', () => {
   });
 });
 
+describe('TikTok (state from the hourly refresh, no assumed lifetime)', () => {
+  const iso = (t: number) => new Date(t).toISOString();
+  const tt = (prev: Row | null, p: Parameters<typeof step>[1], at: number, exp: string | null = null) => step(prev, p, p === 'fail' ? 'token_rejected' : null, exp, at, 'tiktok');
+  it('a refresh in the last 3 hours = ok and probed, even if the connection record once said it ends in 5 days', () => {
+    const p = tiktokProbe({ platform: 'tiktok', expires_at: null, refresh_ok_at: iso(T0 - 20 * 60_000) }, T0);
+    expect(p).toEqual(['ok', null]);
+    const r = tt({ platform: 'tiktok', account_ref: '', status: 'expiring', probed: false, last_check_at: null, first_failed_at: null, grace_until: null, error_code: null,
+      expires_at: iso(T0 + 5 * 864e5), alerted_status: 'expiring' }, p[0], T0, null);
+    expect(r.row.status).toBe('ok'); expect(r.row.probed).toBe(true); expect(r.row.expires_at).toBeNull();
+  });
+  it('a rejection newer than the last success: fail with a short code; then degraded → grace → disconnected with one alert', () => {
+    const c: Conn = { platform: 'tiktok', expires_at: null, refresh_ok_at: iso(T0 - 5 * H), refresh_failed_at: iso(T0 - 60_000), refresh_error: 'token_rejected' };
+    const [p, code] = tiktokProbe(c, T0);
+    expect([p, code]).toEqual(['fail', 'token_rejected']);
+    const a = step(null, p, code, null, T0, 'tiktok'), b = step(a.row, p, code, null, T0 + H, 'tiktok'), d = step(b.row, p, code, null, T0 + 2 * H, 'tiktok');
+    expect(a.row.status).toBe('degraded'); expect(a.alert).toBeNull();
+    expect(b.row.status).toBe('disconnected'); expect(b.alert).toBe('disconnected'); expect(d.alert).toBeNull();
+  });
+  it('a success after a rejection wins; a stale or missing record says nothing (none), and never "expiring"', () => {
+    expect(tiktokProbe({ platform: 'tiktok', expires_at: null, refresh_ok_at: iso(T0), refresh_failed_at: iso(T0 - H) }, T0)[0]).toBe('ok');
+    expect(tiktokProbe({ platform: 'tiktok', expires_at: null, refresh_ok_at: iso(T0 - REFRESH_FRESH_MS - 1) }, T0)[0]).toBe('none');
+    expect(tiktokProbe(undefined, T0)[0]).toBe('none');
+    expect(tt(null, 'none', T0).row.status).toBe('ok');
+  });
+  it('warns only for a real expiry within 7 days', () => {
+    expect(tt(null, 'ok', T0, iso(T0 + 6 * 864e5)).row.status).toBe('expiring');
+    expect(tt(null, 'ok', T0, iso(T0 + 8 * 864e5)).row.status).toBe('ok');
+    expect(tt(null, 'ok', T0, null).row.status).toBe('ok');
+  });
+  it('probe() routes tiktok to the recorded refresh, with no request to TikTok', async () => {
+    const f = vi.fn();
+    expect(await probe('tiktok', {}, f as never, { platform: 'tiktok', expires_at: null, refresh_ok_at: iso(T0) }, T0)).toEqual(['ok', null]);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
 describe('runAccountHealth', () => {
   const E: A.AuthEnv = { SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 's', SESSION_SECRET: 'x'.repeat(40), OWNER_EMAIL: 'owner@example.com' };
   const cfg = A.env(E);
-  function fake(prev: Row[], conns: { platform: string; expires_at: string | null }[], metaStatus: number) {
+  function fake(prev: Row[], conns: Conn[], metaStatus: number) {
     const writes: unknown[] = [], alerts: string[] = [];
     const f = vi.fn(async (url: string, init?: RequestInit) => {
       const u = String(url);
@@ -97,6 +133,21 @@ describe('runAccountHealth', () => {
     const rows = writes[0] as Row[];
     expect(rows.map(x => [x.platform, x.status])).toEqual([['meta', 'degraded'], ['ga4', 'ok']]);
     expect(JSON.stringify(writes)).not.toContain('tok-abc');
+  });
+  it('hourly: TikTok with a fresh refresh is ok/probed and the stale 30-day expiry is not used; falls back when 047 is not applied', async () => {
+    const { f, writes } = fake([], [{ platform: 'tiktok', expires_at: null, refresh_ok_at: new Date(T0 - 600_000).toISOString() }], 401);
+    await runAccountHealth(cfg, {}, { all: true, names: {} }, f as never, T0);
+    expect((writes[0] as Row[])[0]).toMatchObject({ platform: 'tiktok', status: 'ok', probed: true, expires_at: null });
+    const g = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes('/account_health?company_id')) return new Response('[]');
+      if (u.includes('refresh_ok_at')) return new Response('{"code":"42703"}', { status: 400 });
+      if (u.includes('/connections?')) return new Response(JSON.stringify([{ platform: 'ga4', expires_at: null }]));
+      if (u.includes('/rpc/connector_env')) return new Response('[]');
+      return new Response('[]', { status: 201 });
+    });
+    vi.stubGlobal('fetch', g);
+    expect(await runAccountHealth(cfg, {}, { all: true, names: {} }, g as never, T0)).toEqual({ checked: 1, alerts: 0 });
   });
   it('5-minute run: only degraded accounts past their grace, then one alert', async () => {
     const prev: Row = { platform: 'meta', account_ref: '', status: 'degraded', probed: true, last_check_at: null, first_failed_at: new Date(T0 - H).toISOString(),

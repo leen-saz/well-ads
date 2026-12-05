@@ -10,7 +10,7 @@ const rows = (d: unknown): Row[] => (Array.isArray(d) ? (d as Row[]) : []);
 
 // drop: names to remove from the vault and from the platform's saved names (a stale value that must not stay bound)
 export async function saveValues(cfg: Cfg, user: Session, p: { id: string }, method: 'key' | 'oauth', values: Values,
-  { shown = {}, expiresIn = null, checked = null, drop = [] }: { shown?: Values | undefined; expiresIn?: number | null; checked?: string | null; drop?: string[] | undefined } = {}): Promise<void> {
+  { shown = {}, expiresIn = null, checked = null, drop = [], clearExpiry = false }: { shown?: Values | undefined; expiresIn?: number | null; checked?: string | null; drop?: string[] | undefined; clearExpiry?: boolean } = {}): Promise<void> {
   const names = Object.keys(values);
   for (const name of names) await putToken(cfg, user.co, name, values[name] as string);
   const gone = drop.filter(n => !names.includes(n));
@@ -22,7 +22,7 @@ export async function saveValues(cfg: Cfg, user: Session, p: { id: string }, met
     connected_by: user.email, connected_at: new Date().toISOString(), checked,
   };
   if (expiresIn) row.expires_at = new Date(Date.now() + expiresIn * 1000).toISOString();
-  else if (method === 'key') row.expires_at = null;
+  else if (method === 'key' || clearExpiry) row.expires_at = null;   // clearExpiry: a sign-in whose lifetime TikTok did not state
   const w = await sb(cfg, '/rest/v1/connections', { method: 'POST', admin: true, headers: { Prefer: 'return=minimal,resolution=merge-duplicates' }, body: row });
   if (!w.ok) throw new Error('connections write failed');
   await audit(cfg, user, 'connector_saved', { target: { platform: p.id, method, names } });

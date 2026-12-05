@@ -22,6 +22,39 @@ class McpTests(unittest.TestCase):
         self.assertIn("grant_type=refresh_token", body)
         self.assertIn("resource=", body)
 
+    def test_refresh_lifetime_only_when_tiktok_states_it(self):
+        info = {}
+        f = Fake([(200, {}, json.dumps({"access_token": "A", "refresh_token": "R2", "expires_in": 3600}))])
+        mcp.access_token("c", "R1", post=f, info=info)
+        self.assertEqual(info, {})  # the access token's expires_in is not the sign-in's lifetime
+        f = Fake([(200, {}, json.dumps({"access_token": "A", "refresh_token": "R2", "refresh_token_expires_in": 7776000}))])
+        mcp.access_token("c", "R1", post=f, info=info)
+        self.assertEqual(info, {"refresh_expires_in": 7776000})
+
+    def test_rejected_token_is_told_apart_from_an_outage(self):
+        with self.assertRaises(mcp.TokenRejected):
+            mcp.access_token("c", "R", post=Fake([(400, {}, json.dumps({"error": "invalid_grant"}))]))
+        with self.assertRaises(RuntimeError) as cm:
+            mcp.access_token("c", "R", post=Fake([(503, {}, "")]))
+        self.assertNotIsInstance(cm.exception, mcp.TokenRejected)
+
+    def test_record_refresh_writes_state_without_any_token(self):
+        from datetime import datetime, timezone
+        class Db:
+            def __init__(self): self.calls = []
+            def req(self, path, method="GET", body=None, prefer=None): self.calls.append((path, method, body))
+        db, now = Db(), datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
+        self.assertTrue(mcp.record_refresh(True, db=db, now=now))
+        self.assertEqual(db.calls[0][:2], ("/rest/v1/connections?platform=eq.tiktok", "PATCH"))
+        self.assertEqual(db.calls[0][2], {"refresh_ok_at": now.isoformat(), "refresh_failed_at": None, "refresh_error": None})
+        mcp.record_refresh(True, expires_in=86400, db=db, now=now)
+        self.assertEqual(db.calls[1][2]["expires_at"], "2026-12-06T10:00:00+00:00")
+        mcp.record_refresh(False, "token_rejected", db=db, now=now)
+        self.assertEqual(db.calls[2][2], {"refresh_failed_at": now.isoformat(), "refresh_error": "token_rejected"})
+        class Boom:
+            def req(self, *a, **k): raise OSError("down")
+        self.assertFalse(mcp.record_refresh(True, db=Boom(), now=now))  # never stops the pull
+
     def test_token_error_never_echoes_the_token(self):
         f = Fake([(400, {}, json.dumps({"error": "invalid_grant"}))])
         with self.assertRaises(RuntimeError) as cm:
