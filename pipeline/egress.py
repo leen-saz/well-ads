@@ -39,10 +39,13 @@ def read_body(res, path):
     return body
 
 
-def open_response(req, path, timeout):
-    """urlopen with gzip asked for. Returns (body bytes). Raises the same HTTPError as urlopen."""
+def open_response(req, path, timeout, headers_out=None):
+    """urlopen with gzip asked for. Returns (body bytes). Raises the same HTTPError as urlopen.
+    headers_out (a dict) receives the response headers, lower-cased, when given."""
     req.add_header("Accept-Encoding", "gzip")
     with urllib.request.urlopen(req, timeout=timeout) as res:
+        if headers_out is not None:
+            headers_out.update({k.lower(): v for k, v in res.headers.items()})
         return read_body(res, path)
 
 

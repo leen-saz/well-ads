@@ -56,7 +56,7 @@ def _chunks(rows, limit=CHUNK_BYTES):
         yield batch
 
 
-def _request(method, path, payload=None, extra_headers=None, transport=None):
+def _request(method, path, payload=None, extra_headers=None, transport=None, headers_out=None):
     url, key = credentials()
     if not url or not key:
         raise RuntimeError("supabase credentials missing")
@@ -70,22 +70,32 @@ def _request(method, path, payload=None, extra_headers=None, transport=None):
         headers.update(extra_headers)
     data = None if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     if transport:
-        return transport(method, url + path, data, headers)
+        got = transport(method, url + path, data, headers)
+        if headers_out is not None and isinstance(got, tuple):   # tests: (body, response headers)
+            headers_out.update(got[1])
+            return got[0]
+        return got
     req = urllib.request.Request(url + path, data=data, headers=headers, method=method)
     try:
-        body = egress.open_response(req, path, 120)   # asks for gzip, decodes it, counts the bytes on the wire
+        body = egress.open_response(req, path, 120, headers_out)   # asks for gzip, decodes it, counts the bytes on the wire
         return json.loads(body) if body else None
     except urllib.error.HTTPError as ex:
         detail = ex.read().decode(errors="replace")[:300]
         raise RuntimeError(f"supabase HTTP {ex.code}: {detail}") from None
 
 
-def _paginate(table, order, transport=None):
+# Only what bundle_from_parts reads. `ads` also has name/campaign/ad_group/format/goal/link columns, but they repeat what `doc`
+# already holds, so reading them was pure egress; ad_metrics and dashboard_state were already exactly these columns.
+ADS_COLUMNS = "ad_key,platform,status,live,preview_url,video,doc"
+METRIC_COLUMNS = "ad_key,day,spend,impressions,clicks,leads,conversations"
+
+
+def _paginate(table, order, transport=None, select="*"):
     rows, start = [], 0
     while True:
         got = _request(
             "GET",
-            f"/rest/v1/{table}?select=*&order={order}",
+            f"/rest/v1/{table}?select={select}&order={order}",
             extra_headers={"Range-Unit": "items", "Range": f"{start}-{start + PAGE - 1}"},
             transport=transport,
         ) or []
@@ -170,12 +180,50 @@ def bundle_from_parts(ads_rows, metric_rows, state_rows):
 
 def load_bundle(transport=None):
     """data.json من القاعدة، أو None إذا القاعدة فاضية."""
-    ads = _paginate("ads", "ad_key.asc", transport=transport)
-    metrics = _paginate("ad_metrics", "day.asc,ad_key.asc", transport=transport)
-    state = _request("GET", "/rest/v1/dashboard_state?id=eq.1&select=*", transport=transport) or []
+    ads = _paginate("ads", "ad_key.asc", transport=transport, select=ADS_COLUMNS)
+    metrics = _paginate("ad_metrics", "day.asc,ad_key.asc", transport=transport, select=METRIC_COLUMNS)
+    state = _request("GET", "/rest/v1/dashboard_state?id=eq.1&select=doc", transport=transport) or []
     if not ads and not metrics and not state:
         return None
     return bundle_from_parts(ads, metrics, state)
+
+
+def state_stamp(transport=None):
+    """generated_at of the stored dashboard state (one tiny value), or None. save_bundle writes the state LAST, so a stamp equal to the
+    one in the local data.json means ads and ad_metrics were saved by that same run."""
+    got = _request("GET", "/rest/v1/dashboard_state?id=eq.1&select=stamp:doc->>generated_at", transport=transport) or []
+    return (got[0].get("stamp") if got and isinstance(got[0], dict) else None) or None
+
+
+def row_count(table, transport=None):
+    """Exact number of rows of a table from the Content-Range header of a one-row read (no row content comes back), or None."""
+    out = {}
+    _request("GET", f"/rest/v1/{table}?select=ad_key&limit=1", extra_headers={"Prefer": "count=exact"}, transport=transport, headers_out=out)
+    total = (out.get("content-range") or "").rsplit("/", 1)[-1]
+    return int(total) if total.isdigit() else None
+
+
+def matches_database(data, transport=None):
+    """True when the database already holds exactly this data: same state stamp (written last by save_bundle), same number of ads and
+    of daily rows. Any doubt (an error, a missing count, a different number) is False and the caller reads the whole history."""
+    try:
+        if not data or not data.get("ads") or not data.get("generated_at"):
+            return False
+        if state_stamp(transport) != data.get("generated_at"):
+            return False
+        want_rows = sum(1 for r in (data.get("rows") or []) if r and r[0])
+        return row_count("ads", transport) == len(data["ads"]) and row_count("ad_metrics", transport) == want_rows
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def roundtrip(data):
+    """What load_bundle would return after save_bundle(data): the same records, rounded and normalised the same way the database
+    stores them. Used instead of re-reading the whole history when the local data.json is the copy the database already holds."""
+    ads = [ad_record(k, v) for k, v in (data.get("ads") or {}).items()]
+    metrics = [metric_record(r) for r in (data.get("rows") or []) if r and r[0]]
+    # jsonb gives numbers and strings back as plain JSON values: a dumps/loads pass reproduces that
+    return json.loads(json.dumps(bundle_from_parts(ads, metrics, [state_record(data)]), ensure_ascii=False))
 
 
 def _upsert(table, rows, on_conflict, transport=None):

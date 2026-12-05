@@ -682,7 +682,15 @@ def main():
         print("supabase: تعذر التحميل —", str(ex)[:200], file=sys.stderr)
     if supa_on:
         try:
-            bundle = supabase_store.load_bundle()
+            bundle = None
+            hourly = 0 < int(os.environ.get("RECENT", "0")) < 30   # the 05:00 run (RECENT=90) and manual full pulls always read the database
+            if hourly and supabase_store.matches_database(file_prev):
+                # The restored data.json is the copy the previous run saved: same state stamp, same number of ads and daily rows.
+                # Its records, normalised the way the database returns them, replace downloading the whole history again.
+                bundle = supabase_store.roundtrip(file_prev)
+                print("supabase: الملف المحلي مطابق للقاعدة، لا حاجة لقراءة التاريخ كاملاً", file=sys.stderr)
+            if bundle is None:
+                bundle = supabase_store.load_bundle()
             PREV, supa_rows, file_newer = choose_history(file_prev, bundle)
             if supa_rows and not file_newer:
                 print("supabase: تمت القراءة", file=sys.stderr)

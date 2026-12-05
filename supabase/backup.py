@@ -7,6 +7,7 @@ import json, os, sys, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 from modules.core.supa import Supa
+import egress
 
 # Every table the app writes (supabase/migrations). connections holds names and status only: the keys live in the Vault.
 TABLES = ("profiles", "audit_log", "dashboard_state", "ads", "ad_metrics", "platform_activity",
@@ -31,8 +32,8 @@ def dump(db, table):
     rows, start = [], 0
     while True:
         h = {"apikey": db.key, "Authorization": f"Bearer {db.key}", "Range-Unit": "items", "Range": f"{start}-{start + PAGE - 1}"}
-        with urllib.request.urlopen(urllib.request.Request(f"{db.url}/rest/v1/{table}?select=*", headers=h), timeout=60) as r:
-            got = json.loads(r.read().decode() or "[]")
+        path = f"/rest/v1/{table}?select=*"
+        got = json.loads(egress.open_response(urllib.request.Request(db.url + path, headers=h), path, 60).decode() or "[]")
         rows += got
         if len(got) < PAGE:
             return rows
