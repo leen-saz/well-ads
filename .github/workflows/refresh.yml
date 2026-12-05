@@ -303,7 +303,7 @@ jobs:
           # When the numbers were built and whether the CRM block is in them: /api/data-status and the stale notice read it
           # Same file plus `steps`: ok/failed and the last success of the non-blocking steps (pipeline/step_status.py), no output or figures
           npx wrangler r2 object get "$BUCKET/site/data-status.json" --file prev-status.json --remote >/dev/null 2>&1 || : > prev-status.json
-          python3 ../step_status.py merge --steps ../step-status.json --prev prev-status.json --dash public/dash.json --out data-status.json
+          python3 ../step_status.py merge --steps ../step-status.json --prev prev-status.json --dash public/dash.json --egress ../egress.json --out data-status.json
           put data-status.json data-status.json "application/json"
           echo "::notice title=refresh::$(wc -l < now.txt) covers in use, $(find public -name index.html | wc -l) pages uploaded"
 
