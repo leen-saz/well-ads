@@ -51,7 +51,7 @@ export function judgeInput(d: Dash, from: string, to: string, by: CrmBy, plat: s
   return {
     top: { impr: a.impr, clicks: a.clicks, results: a.leads + a.conv, leads: a.leads, leadClicks: a.leadClicks, spend: a.spend, cpl: a.cpl },
     sale: { crm: all.crmLinked, results: all.leads + all.conv, spend: all.spend, closings: all.crm ? all.closings : all.booked,
-      paid: all.crm ? all.paid : all.value, adClosings: all.bookedAll, adLeads: all.crmLeads, wide: !!plat },
+      paid: all.crm ? all.paid : all.value, adClosings: all.bookedAll, adLeads: all.crmLeads, wide: !!plat, payDay: by === 'paid' },
     cohort,
   };
 }
