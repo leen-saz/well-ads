@@ -7,6 +7,8 @@
 """
 import json, os, urllib.error, urllib.parse, urllib.request
 
+import egress
+
 PAGE = 1000
 CHUNK_BYTES = 1_500_000
 
@@ -71,9 +73,8 @@ def _request(method, path, payload=None, extra_headers=None, transport=None):
         return transport(method, url + path, data, headers)
     req = urllib.request.Request(url + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=120) as res:
-            body = res.read()
-            return json.loads(body) if body else None
+        body = egress.open_response(req, path, 120)   # asks for gzip, decodes it, counts the bytes on the wire
+        return json.loads(body) if body else None
     except urllib.error.HTTPError as ex:
         detail = ex.read().decode(errors="replace")[:300]
         raise RuntimeError(f"supabase HTTP {ex.code}: {detail}") from None

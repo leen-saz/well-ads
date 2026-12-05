@@ -56,13 +56,27 @@ def ads_leads_recent(dash):
     return sum(r[5] or 0 for r in rows if str(r[1]) in days)
 
 
-def merge(steps_path, prev_path, dash_path, out_path):
+def egress_of(path):
+    """What this run read from Supabase (pipeline/egress.py): {mb, tables: {name: mb}, at}. Table names and MB only. None when nothing was counted."""
+    tables = (load(path).get("tables") or {}) if path else {}
+    if not tables:
+        return None
+    wire = {k: int((v or {}).get("wire") or 0) for k, v in tables.items() if isinstance(v, dict)}
+    mb = lambda n: round(n / 1_000_000, 2)  # noqa: E731
+    return {"mb": mb(sum(wire.values())), "tables": {k: mb(v) for k, v in sorted(wire.items(), key=lambda kv: -kv[1])[:12]}, "at": now()}
+
+
+def merge(steps_path, prev_path, dash_path, out_path, egress_path=None):
     """The new data-status.json. A step that did not run this time (an earlier step stopped the job) keeps its previous entry."""
     cur, prev = load(steps_path), (load(prev_path).get("steps") or {})
     dash = load(dash_path)
     crm = dash.get("crm") or {}
     out = {"built_at": dash.get("generated_at"), "crm_present": bool(crm), "crm_synced": crm.get("synced"),
            "crm_newest_lead": crm.get("newest_lead_at"), "crm_newest_paid": crm.get("newest_paid_at"), "ads_leads_recent": ads_leads_recent(dash), "steps": {}}
+    eg = egress_of(egress_path)
+    if eg:
+        out["egress"] = eg
+        print("egress: this hourly run read " + str(eg["mb"]) + " MB from Supabase, about " + str(round(eg["mb"] * 24)) + " MB a day at this rate")
     for name in STEPS:
         old = prev.get(name) if isinstance(prev.get(name), dict) else {}
         c = cur.get(name)
@@ -81,9 +95,9 @@ def main(argv):
         return run(argv[2], argv[i + 1:])
     if len(argv) >= 2 and argv[1] == "merge":
         a = dict(zip(argv[2::2], argv[3::2]))
-        merge(a.get("--steps", DEFAULT_FILE), a.get("--prev", ""), a.get("--dash", ""), a.get("--out", "data-status.json"))
+        merge(a.get("--steps", DEFAULT_FILE), a.get("--prev", ""), a.get("--dash", ""), a.get("--out", "data-status.json"), a.get("--egress"))
         return 0
-    print("usage: step_status.py run STEP -- CMD...  |  merge --steps F --prev F --dash F --out F")
+    print("usage: step_status.py run STEP -- CMD...  |  merge --steps F --prev F --dash F --out F [--egress F]")
     return 2
 
 

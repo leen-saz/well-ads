@@ -33,6 +33,14 @@ describe('dataStatus', () => {
     expect((await dataStatus(bucket({ dash: ago(1), status: { ...st, ads_leads_recent: 0 } }), NOW)).warnings).toEqual([]);
     expect((await dataStatus(bucket({ dash: ago(1), status: { ...st, crm_newest_lead: ago(2) } }), NOW)).warnings).toEqual([]);
   });
+  it('the Supabase read of one run: reported in MB, and above the limit it is a warning', async () => {
+    const eg = (mb: number) => ({ crm_present: true, crm_synced: ago(1), egress: { mb, tables: { crm_leads: mb / 2, ads: 1, bad: 'x' }, at: ago(1) } });
+    const ok = await dataStatus(bucket({ dash: ago(1), status: eg(2) }), NOW);
+    expect(ok.warnings).toEqual([]);
+    expect(ok.egress).toEqual({ mb: 2, per_day_mb: 48, tables: { crm_leads: 1, ads: 1 }, at: ago(1) });
+    expect((await dataStatus(bucket({ dash: ago(1), status: eg(6) }), NOW)).warnings).toEqual(['egress_high']);
+    expect((await dataStatus(bucket({ dash: ago(1), status: { crm_present: true, crm_synced: ago(1) } }), NOW)).egress).toBeNull();
+  });
   it('a failed dispatch is a warning even while the data is still fresh', async () => {
     const s = await dataStatus(bucket({ dash: ago(1), refresh: { at: ago(0.2), ok: false, status: 403 } }), NOW);
     expect(s).toMatchObject({ level: 'warn', warnings: ['dispatch_failed'], dispatch: 'failed' });
