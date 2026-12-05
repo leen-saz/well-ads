@@ -1,11 +1,12 @@
 name: pipeline
 
-# Hourly read-only export of data.json, the covers and the built dashboards from Supabase to the staging bucket.
+# Read-only export (every 6 hours) of data.json, the covers and the built dashboards from Supabase to the staging bucket.
 # Production is filled by refresh.yml (the only writer to Supabase since the cutover); this one only reads.
 
 on:
   schedule:
-    - cron: "37 * * * *"
+    # Every 6 hours, not hourly: each run re-reads the ads history and every CRM lead, and staging does not need them hourly (Supabase egress)
+    - cron: "37 */6 * * *"
   workflow_dispatch:
 
 permissions:
