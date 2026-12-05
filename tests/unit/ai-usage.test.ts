@@ -25,7 +25,7 @@ beforeEach(() => {
     calls.push({ url, method: init.method || 'GET', body });
     if (url.includes('/profiles?id=eq.')) return new Response(JSON.stringify(profile ? [profile] : []));
     if (url.includes('/rpc/ai_spend_provider')) return new Response(JSON.stringify([{ calls: 4, cost_usd: 100, unpriced: 0 }]));
-    if (url.includes('/rpc/ai_spend')) return new Response(JSON.stringify((only && body?.p_company !== only ? [] : spend).map(s => ({ month: '2026-11', calls: 1, tokens_in: 1, tokens_out: 1, cost_sar: s.cost_usd * 3.75, unpriced: 0, ...s }))));
+    if (url.includes('/rpc/ai_spend')) return new Response(JSON.stringify((only && body?.p_company !== only ? [] : spend).map(s => ({ month: new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 7), calls: 1, tokens_in: 1, tokens_out: 1, cost_sar: s.cost_usd * 3.75, unpriced: 0, ...s }))));
     if (url.includes('/ai_budgets') && (init.method || 'GET') === 'GET') return new Response(JSON.stringify(only && !url.includes(`company_id=eq.${only}`) ? [] : caps));
     if (url.includes('api.openai.com')) return new Response(JSON.stringify({ output_text: 'نص تجريبي', usage: { input_tokens: 1000, output_tokens: 500 } }));
     return new Response('[]');

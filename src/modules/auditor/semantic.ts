@@ -23,13 +23,14 @@ export function semantic(c: Claim, f: Facts, d: Raw, cfg: AuditConfig): Run {
   const cut = dayAdd(asOf, -MATURITY_DAYS);
   let young = 0, all = 0;
   for (const [day, k] of byDay) { all += k; if (day > cut) young += k; }
-  if (all > 0 && d.crm) {
+  // By payment day the cards show the return and cost per customer as cash ÷ spend of the period: not «too early», so not challenged
+  if (all > 0 && d.crm && c.by === 'lead') {
     const weakCrm = c.steps.filter(s => CRM_SIDE.includes(s.key) && (s.level === 'bad') && !s.unattributed);
     r.checked++;
     if (young / all >= YOUNG_SHARE && weakCrm.length)
       for (const s of weakCrm) add({ id: 'immature_period_judged', kind: 'challenge', effect: 'contradicts', step: s.key,
         text: { ar: `${pc(100 * young / all)}% من ليدز الفترة أحدث من ${MATURITY_DAYS} يوم: إقفالاتها ما نضجت، فالحكم عليها بالضعف (حتى بيوم الدفع) حكم على صفر مو على نتيجة. المفروض «لسه بدري».`,
-          en: `${pc(100 * young / all)}% of the period's leads are younger than ${MATURITY_DAYS} days: their closings have not matured, so calling this step weak (even by payment day) judges a zero, not a result. It should read “too early”.` },
+          en: `${pc(100 * young / all)}% of the period's leads are younger than ${MATURITY_DAYS} days: their closings have not matured, so calling this step weak (by lead day) judges a zero, not a result. It should read “too early”.` },
         needs: { ar: `نفس الفترة بعد ${MATURITY_DAYS} يوم، أو الليدز الناضجة فقط.`, en: `The same period after ${MATURITY_DAYS} days, or mature leads only.` } });
   }
 

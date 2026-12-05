@@ -195,7 +195,7 @@ function funJudge(a){
   return JUDGE.judge({
     top:{impr:a.impr||0, clicks:a.clicks||0, results:(a.leads||0)+(a.conv||0), spend:a.spend||0, cpl:a.cpl,
       waSpend:a.waSpend||0, waClicks:a.waClicks||0, leadClicks:(a.clicks||0)-(a.waClicks||0)},
-    sale:{crm:!!D.crm, results:w.results, spend:w.spend, closings:all?(a.allPaidN||0):w.booked, paid:all?(a.allPaid||0):w.value, adClosings:w.booked, adLeads:w.crmLeads, wide:funSliced()},
+    sale:{crm:!!D.crm, results:w.results, spend:w.spend, closings:all?(a.allPaidN||0):w.booked, paid:all?(a.allPaid||0):w.value, adClosings:w.booked, adLeads:w.crmLeads, wide:funSliced(), payDay:S.crmBy==='paid'},
     cohort }, T, LANG, funFmt);
 }
 // Editing a target re-judges at once (kept in this browser); «رجّع الافتراضي» drops the edits
