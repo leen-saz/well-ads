@@ -554,6 +554,8 @@ export const EN = {
   'ما قدرت أوصل لـ Postiz. تأكد من العنوان وإن السيرفر شغال': 'Could not reach Postiz. Check the address and that the server is running',
   'Postiz شغال بس ما فيه حساب مربوط لتيك توك أو X أو لينكدإن. اربطها من داخل Postiz': 'Postiz is running but has no connected TikTok, X or LinkedIn account. Connect them inside Postiz',
   // تيك توك MCP
+  'زر "اربط" يسجّل دخولك على خدمة TikTok for Business الرسمية (بدون تطبيق مطوّرين). الدخول يتجدد تلقائياً كل ساعة مع السحب، وتشوف هنا آخر تجديد ناجح. لو رفضه تيك توك ينبهك النظام وتعيد الربط من هنا.': 'Connect signs you in to the official TikTok for Business service (no developer app). The sign-in is renewed automatically every hour with the pull, and you see the last successful renewal here. If TikTok rejects it the system alerts you and you reconnect from here.',
+  'آخر رفض من تيك توك': 'Last rejected by TikTok', '(ما انفحص للحين)': '(not checked yet)',
   'زر "اربط" يسجّل دخولك على سيرفر MCP الرسمي حق TikTok for Business (بدون تطبيق مطوّرين). الدخول يخلص كل 30 يوم. بدونه يكمّل السحب من فرع tiktok-data.': 'Connect signs you in to the official TikTok for Business MCP server (no developer app). The sign-in lasts 30 days. Without it the pull keeps reading the tiktok-data branch.',
   'بعد 30 يوم': 'after 30 days',
   'انربط مع سيرفر MCP حق تيك توك': 'Connected to the TikTok MCP server',

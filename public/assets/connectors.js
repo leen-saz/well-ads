@@ -58,10 +58,18 @@ export default async function mount() {
     if (a.state === 'unknown') return `<span class="cx-h-ok" data-access="unknown">ما قدرنا نقرأ صلاحيات الكتابة في آخر فحص</span>`;
     return '';
   }
+  // «قبل X» in minutes / hours / days
+  function ago(iso) {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (m < 1) return 'الحين';
+    if (m < 60) return `قبل ${m} دقيقة`;
+    const h = Math.round(m / 60);
+    return h < 48 ? `قبل ${h} ساعة` : `قبل ${Math.round(h / 24)} يوم`;
+  }
   function healthText(h) {
     const [cls, txt] = HEALTH[h.status] || HEALTH.ok;
     const at = h.last_check_at ? ` · آخر فحص ${when(h.last_check_at)}` : '';
-    const how = h.probed ? '' : ' (من تاريخ الانتهاء بس)';
+    const how = h.probed ? '' : h.expires_at ? ' (من تاريخ الانتهاء بس)' : ' (ما انفحص للحين)';
     return `<span class="cx-h-${cls}" data-health="${esc(h.status)}">${icon(cls === 'ok' ? 'check' : 'alert')}${esc(txt)}${how}${at}</span>`;
   }
   function healthBox() {
@@ -104,7 +112,10 @@ export default async function mount() {
     const needIds = direct && p.status === 'partial' && p.fields.some(f => !f.manual && !f.saved && !f.optional);
     const meta = [p.fetch ? 'أرقامها تظهر في الداشبورد' : 'يخدم النشر أو تتبع التحويلات'];
     if (p.at) meta.push(`آخر ربط ${when(p.at)}${p.by ? ` · ${esc(p.by)}` : ''}`);
+    // The real expiry only: nothing is assumed (TikTok's sign-in is renewed every hour by the pull)
     if (p.expires) meta.push(`ينتهي ${when(p.expires)}`);
+    if (p.mcp && p.refreshedAt) meta.push(`آخر تجديد ناجح ${ago(p.refreshedAt)}`);
+    else if (p.mcp && p.refreshFailedAt) meta.push(`آخر رفض من تيك توك ${ago(p.refreshFailedAt)}`);
     if (p.status === 'github' && p.lastPull) meta.push(`آخر سحب ناجح ${when(p.lastPull)} · يشتغل تلقائياً من إعدادات النظام، مو من هذي الصفحة`);
     if (p.checked) meta.push(esc(p.checked));
     const h = S.health.accounts.get(p.id);

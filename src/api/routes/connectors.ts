@@ -7,7 +7,7 @@ import {
 import { WELL_COMPANY } from '../../lib/tenant';
 import { saveValues } from '../../lib/vault';
 import { dropTokens } from '../../mcp/vault';
-import { TIKTOK_MCP_DAYS, pkce, registerClient, authorizeUrl as mcpAuthorizeUrl, exchangeCode } from '../../lib/mcp-oauth';
+import { pkce, registerClient, authorizeUrl as mcpAuthorizeUrl, exchangeCode } from '../../lib/mcp-oauth';
 import { PLATFORMS, OAUTH, byId, appCreds, authorizeUrl, exchange, oauth1, check, pullState, type Platform, type Values, type Exchanged, CORE } from '../../lib/connectors';
 
 type Row = Record<string, unknown>;
@@ -30,7 +30,10 @@ async function dropPlatform(cfg: Cfg, user: Session, p: Platform): Promise<void>
 export const list = {
   GET: handle(async (request, e) => {
     const { cfg } = await requireUser(request, e, 'connectors', { well: true });
-    const r = await sb(cfg, '/rest/v1/connections?select=platform,method,names,shown,connected_by,connected_at,expires_at,checked', { admin: true });
+    const base = 'platform,method,names,shown,connected_by,connected_at,expires_at,checked';
+    // 047 adds the real state of TikTok's sign-in; until it is applied the old columns are read
+    let r = await sb(cfg, `/rest/v1/connections?select=${base},refresh_ok_at,refresh_failed_at`, { admin: true });
+    if (!r.ok) r = await sb(cfg, `/rest/v1/connections?select=${base}`, { admin: true });
     if (!r.ok) return json(500, { error: 'ما قدرت أقرأ حالة الربط. تأكد إن 005_connectors.sql انطبق على القاعدة' });
     const by = Object.fromEntries(rows(r.data).map(x => [String(x.platform), x]));
     // Platforms the hourly pull reads with keys kept in GitHub secrets: the last ad write and the last metric day of each
@@ -63,7 +66,8 @@ export const list = {
         oauth: !!o, oauthReady: !!(o && (o.mcpOAuth || appCreds(p, vars(e)))), expiresNote: o?.expires || null, logo: p.logo || null, color: p.color || null,
         fields: p.fields.map(f => ({ env: f.env, label: f.label, secret: f.secret, type: f.type, optional: !!f.optional, manual: !!f.manual,
           placeholder: f.placeholder || '', saved: have.has(f.env), shown: !f.secret && c ? shown[f.env] || '' : '' })),
-        status, lastPull: pull?.last || null, method: c && c.method, by: c && c.connected_by, at: c && c.connected_at, expires: c && c.expires_at, checked: c && c.checked,
+        status, lastPull: pull?.last || null, refreshedAt: (c?.refresh_ok_at as string | null | undefined) || null,
+        refreshFailedAt: (c?.refresh_failed_at as string | null | undefined) || null, method: c && c.method, by: c && c.connected_by, at: c && c.connected_at, expires: c && c.expires_at, checked: c && c.checked,
       };
     });
     return json(200, { platforms });
@@ -182,7 +186,7 @@ export const callback = {
         if (!st.c || !tokenSecret) throw new Error('no verifier');
         const t = await exchangeCode({ clientId: st.c, code, verifier: tokenSecret, redirect: redirectFor(request) });
         await saveValues(cfg, user, p, 'oauth', { TIKTOK_MCP_CLIENT_ID: st.c, TIKTOK_MCP_REFRESH_TOKEN: t.refresh },
-          { expiresIn: TIKTOK_MCP_DAYS * 86400, checked: 'انربط الحساب مع تيك توك' });
+          { expiresIn: t.refreshExpiresIn, clearExpiry: true, checked: 'انربط الحساب مع تيك توك' });
       } catch (err) {
         console.error('connector mcp oauth', p.id, err instanceof Error ? err.message : 'error');
         return back(`/connectors/?err=exchange&p=${encodeURIComponent(p.id)}`, true);

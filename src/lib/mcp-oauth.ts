@@ -5,8 +5,8 @@
 import { TIKTOK_MCP } from '../mcp/adapters/tiktok';
 export { TIKTOK_MCP };
 
-// TikTok ends the authorization after 30 days; the connectors page shows the date and offers "Reconnect"
-export const TIKTOK_MCP_DAYS = 30;
+// No lifetime is assumed for the sign-in: TikTok's server metadata states none and each refresh hands back a new refresh token.
+// The real expiry is stored only when the token response carries one (refresh_token_expires_in / refresh_expires_in, seconds).
 
 const b64u = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -39,7 +39,7 @@ export function authorizeUrl({ clientId, redirect, state, challenge }: { clientI
 }
 
 export async function exchangeCode({ clientId, code, verifier, redirect }: { clientId: string; code: string; verifier: string; redirect: string },
-  f: typeof fetch = fetch): Promise<{ refresh: string }> {
+  f: typeof fetch = fetch): Promise<{ refresh: string; refreshExpiresIn: number | null }> {
   const r = await f(TIKTOK_MCP.token, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -47,7 +47,13 @@ export async function exchangeCode({ clientId, code, verifier, redirect }: { cli
       grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clientId, code_verifier: verifier, resource: TIKTOK_MCP.resource,
     }),
   });
-  const d = (await r.json().catch(() => ({}))) as { refresh_token?: string };
+  const d = (await r.json().catch(() => ({}))) as { refresh_token?: string; refresh_token_expires_in?: unknown; refresh_expires_in?: unknown };
   if (!r.ok || !d.refresh_token) throw new Error(`mcp token ${r.status}`);
-  return { refresh: d.refresh_token };
+  return { refresh: d.refresh_token, refreshExpiresIn: refreshLife(d) };
+}
+
+/** Seconds the refresh token lives, if TikTok says so (a real number of seconds, at least a minute); otherwise null: unknown, not 30 days. */
+export function refreshLife(d: { refresh_token_expires_in?: unknown; refresh_expires_in?: unknown }): number | null {
+  const n = Number(d.refresh_token_expires_in ?? d.refresh_expires_in);
+  return Number.isFinite(n) && n >= 60 ? Math.floor(n) : null;
 }

@@ -5,6 +5,9 @@
 //   - a token that expires within 7 days = «expiring» (one alert); an expired one = «disconnected» at once (no grace: it is certain);
 //   - a platform's own outage (5xx, timeout) is not the account's fault: the state stays as it was.
 // Stored: status, times, a short error code. Never a key, a token, an account name or the platform's message.
+// TikTok (MCP sign-in) has no read of its own: the hourly pull trades the refresh token for a new one and records the result on the
+// connection (refresh_ok_at / refresh_failed_at, migration 047). A refresh in the last 3 hours = ok and probed; a rejection newer than the
+// last success = fail (same grace and one alert as Meta). No lifetime is assumed: expires_at is only what TikTok stated.
 // Connections are Well's only today (connections has no company column: docs/migrations.md), so this runs for Well.
 import { emit } from '../mcp/events';
 import { tokensOf } from '../mcp/vault';
@@ -54,8 +57,19 @@ export function step(prev: Row | null, probe: Probe, code: string | null, expire
 }
 
 type Values = Record<string, string>;
+export const REFRESH_FRESH_MS = 3 * 60 * 60 * 1000;
+export interface Conn { platform: string; expires_at: string | null; refresh_ok_at?: string | null; refresh_failed_at?: string | null; refresh_error?: string | null }
+
+/** TikTok's state from what the hourly pull recorded. A stale or missing record says nothing about the sign-in (the pull may simply not have run): none. */
+export function tiktokProbe(c: Conn | undefined, now: number): [Probe, string | null] {
+  const ok = c?.refresh_ok_at ? Date.parse(c.refresh_ok_at) : NaN, bad = c?.refresh_failed_at ? Date.parse(c.refresh_failed_at) : NaN;
+  if (Number.isFinite(bad) && (!Number.isFinite(ok) || bad > ok)) return ['fail', c?.refresh_error && /^[a-z0-9_]{1,40}$/.test(c.refresh_error) ? c.refresh_error : 'token_rejected'];
+  if (Number.isFinite(ok) && now - ok <= REFRESH_FRESH_MS) return ['ok', null];
+  return ['none', null];
+}
 // One read per platform, the token in the Authorization header (never in the address). Answers: ok / fail (the account) / error (the platform).
-export async function probe(platform: string, v: Values, f: typeof fetch = fetch): Promise<[Probe, string | null]> {
+export async function probe(platform: string, v: Values, f: typeof fetch = fetch, conn?: Conn, now = Date.now()): Promise<[Probe, string | null]> {
+  if (platform === 'tiktok') return tiktokProbe(conn, now);
   if (platform === 'meta') return graphProbe(v.META_ACCESS_TOKEN, f);
   if (platform === 'meta_pages') return graphProbe(v.META_PAGE_ACCESS_TOKEN, f);
   if (platform === 'meta_capi') return graphProbe(v.META_CAPI_TOKEN, f);
@@ -75,7 +89,6 @@ const MSG: Record<'disconnected' | 'expiring' | 'recovered', (n: string) => { su
 };
 
 export type HealthEnv = WatchdogEnv;
-type Conn = { platform: string; expires_at: string | null };
 
 /** The hourly check of every connected account (all = true), or only the degraded ones whose grace is over (the 5-minute trigger). */
 export async function runAccountHealth(cfg: Cfg, e: HealthEnv, { all, names }: { all: boolean; names: Record<string, string> }, f: typeof fetch = fetch, now = Date.now()): Promise<{ checked: number; alerts: number }> {
@@ -83,19 +96,22 @@ export async function runAccountHealth(cfg: Cfg, e: HealthEnv, { all, names }: {
   const prevR = await sb<Row[]>(cfg, `/rest/v1/account_health?company_id=eq.${co}&select=*`, { admin: true });
   if (!prevR.ok) return { checked: 0, alerts: 0 };   // 038 not applied yet: nothing to do
   const prev = new Map((Array.isArray(prevR.data) ? prevR.data : []).map(r => [`${r.platform}|${r.account_ref}`, r]));
+  // 047 adds the refresh columns; before it is applied the old read keeps working
+  let c = await sb<Conn[]>(cfg, '/rest/v1/connections?select=platform,expires_at,refresh_ok_at,refresh_failed_at,refresh_error', { admin: true });
+  if (!c.ok) c = await sb<Conn[]>(cfg, '/rest/v1/connections?select=platform,expires_at', { admin: true });
+  const conns = c.ok && Array.isArray(c.data) ? c.data : [];
   let targets: Conn[];
-  if (all) {
-    const c = await sb<Conn[]>(cfg, '/rest/v1/connections?select=platform,expires_at', { admin: true });
-    targets = c.ok && Array.isArray(c.data) ? c.data : [];
-  } else {
-    targets = [...prev.values()].filter(r => r.status === 'degraded' && r.grace_until && Date.parse(r.grace_until) <= now).map(r => ({ platform: r.platform, expires_at: r.expires_at }));
+  if (all) targets = conns;
+  else {
+    const due = new Set([...prev.values()].filter(r => r.status === 'degraded' && r.grace_until && Date.parse(r.grace_until) <= now).map(r => r.platform));
+    targets = [...prev.values()].filter(r => due.has(r.platform)).map(r => conns.find(x => x.platform === r.platform) ?? { platform: r.platform, expires_at: r.expires_at });
   }
   if (!targets.length) return { checked: 0, alerts: 0 };
   const values: Values = await tokensOf(cfg, WELL_COMPANY);
   let alerts = 0;
   const out: (Row & { company_id: string; updated_at: string })[] = [];
   for (const t of targets) {
-    const [p, code] = await probe(t.platform, values, f);
+    const [p, code] = await probe(t.platform, values, f, t, now);
     const { row, alert } = step(prev.get(`${t.platform}|`) ?? null, p, code, t.expires_at, now, t.platform);
     out.push({ ...row, company_id: co, updated_at: new Date(now).toISOString() });
     if (alert) { alerts++; await sendAlert(e, MSG[alert](names[t.platform] || t.platform), f); await emit(cfg, co, `account.${alert}`, { platform: t.platform, status: row.status, code: row.error_code ?? null }); }

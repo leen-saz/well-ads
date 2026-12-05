@@ -29,8 +29,25 @@ def http(url, data=None, headers=None, method=None):
         return ex.code, dict(ex.headers or {}), ex.read().decode("utf-8", "replace")
 
 
-def access_token(client_id, refresh, post=http):
-    """refresh_token grant (public client, PKCE sign-in already done). Returns (access, new_refresh_or_None)."""
+class TokenRejected(RuntimeError):
+    """TikTok refused the refresh token itself (4xx): the sign-in is dead, as opposed to TikTok being down (5xx, no answer)."""
+
+
+def refresh_life(d):
+    """Seconds the refresh token lives, only if TikTok states it; otherwise None (unknown: no lifetime is assumed)."""
+    for k in ("refresh_token_expires_in", "refresh_expires_in"):
+        try:
+            n = int(float(d.get(k)))
+        except (TypeError, ValueError):
+            continue
+        if n >= 60:
+            return n
+    return None
+
+
+def access_token(client_id, refresh, post=http, info=None):
+    """refresh_token grant (public client, PKCE sign-in already done). Returns (access, new_refresh_or_None).
+    `info`, if given, receives {"refresh_expires_in": seconds} when TikTok states the refresh token's lifetime."""
     body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh, "client_id": client_id, "resource": RESOURCE}).encode()
     code, _, text = post(TOKEN, body, {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
     try:
@@ -38,7 +55,10 @@ def access_token(client_id, refresh, post=http):
     except ValueError:
         d = {}
     if code != 200 or not d.get("access_token"):
-        raise RuntimeError(f"token {code} {str(d.get('error') or '')[:60]}")
+        raise (TokenRejected if 400 <= code < 500 else RuntimeError)(f"token {code} {str(d.get('error') or '')[:60]}")
+    life = refresh_life(d)
+    if info is not None and life:
+        info["refresh_expires_in"] = life
     new = d.get("refresh_token")
     return d["access_token"], (new if new and new != refresh else None)
 
@@ -61,6 +81,28 @@ def save_refresh(new, attempts=4, sleep=None):
             if n < attempts - 1:
                 (sleep or time.sleep)(2 ** n)
     raise RuntimeError(f"could not store the rotated refresh token after {attempts} tries: {str(last)[:100]}")
+
+
+def record_refresh(ok, code=None, expires_in=None, db=None, now=None):
+    """What the account health check reads (migration 047): the time of the last successful refresh, or of the last rejection with a
+    short code. Best effort: a failure here never stops the pull, and nothing secret is written. Returns True if it was stored."""
+    from modules.core.supa import Supa
+    db = db or Supa.from_env()
+    if not db:
+        return False
+    at = (now or datetime.now(timezone.utc)).isoformat()
+    if ok:
+        body = {"refresh_ok_at": at, "refresh_failed_at": None, "refresh_error": None}
+        if expires_in:  # the real expiry, only when TikTok stated one
+            body["expires_at"] = ((now or datetime.now(timezone.utc)) + timedelta(seconds=int(expires_in))).isoformat()
+    else:
+        body = {"refresh_failed_at": at, "refresh_error": code or "token_rejected"}
+    try:
+        db.req("/rest/v1/connections?platform=eq.tiktok", "PATCH", body, "return=minimal")
+        return True
+    except Exception as ex:  # noqa: BLE001
+        print("tiktok-mcp: refresh state not recorded —", str(ex)[:80])
+        return False
 
 
 def sse_or_json(text):
@@ -260,7 +302,12 @@ def main():
         print("tiktok-mcp: TIKTOK_EXCLUDED_ADVERTISER_IDS / TIKTOK_EXCLUDED_MARKERS are not set (or TIKTOK_EXCLUSION_DISABLED=true): "
               "the other company's account would not be excluded, so TikTok is skipped")
         return 1
-    token, new = access_token(cid, refresh)
+    info = {}
+    try:
+        token, new = access_token(cid, refresh, info=info)
+    except TokenRejected:
+        record_refresh(False, "token_rejected")
+        raise
     print(f"::add-mask::{token}")
     if new:
         print(f"::add-mask::{new}")
@@ -268,13 +315,15 @@ def main():
             save_refresh(new)
         except Exception as ex:  # noqa: BLE001
             # TikTok already issued the new token: the old one may be dead. Say so loudly and stop here, without a pull.
+            record_refresh(False, "rotated_not_saved")
             print(f"::error title=tiktok-mcp::refresh token ROTATED but NOT SAVED ({str(ex)[:120]}). Sign in again from the Connectors page.")
             return 1
         print("tiktok-mcp: refresh token rotated and saved")
+    record_refresh(True, expires_in=info.get("refresh_expires_in"))
     m = Mcp(token)
-    info = m.start()
-    srv = info.get("serverInfo") or {}
-    print(f"tiktok-mcp: connected to {srv.get('name', '?')} {srv.get('version', '')} (protocol {info.get('protocolVersion', '?')})")
+    hello = m.start()
+    srv = hello.get("serverInfo") or {}
+    print(f"tiktok-mcp: connected to {srv.get('name', '?')} {srv.get('version', '')} (protocol {hello.get('protocolVersion', '?')})")
     if os.environ.get("TIKTOK_MCP_LIST_TOOLS"):
         for line in describe(m.tools()):
             print(line)
