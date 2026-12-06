@@ -45,7 +45,7 @@ function WhenNear({ minHeight, children }: { minHeight: number; children: React.
 function Fold({ title, open0 = false, children }: { title: string; open0?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(open0);
   return (
-    <details open={open} onToggle={e => setOpen(e.currentTarget.open)} className="rounded-xl border bg-card text-card-foreground shadow-xs">
+    <details data-fold open={open} onToggle={e => setOpen(e.currentTarget.open)} className="rounded-xl border bg-card text-card-foreground shadow-xs">
       <summary className="cursor-pointer px-6 py-4 font-semibold select-none">{title}</summary>
       {open && <div className="grid gap-4 p-4 pt-0 [&>*]:min-w-0 [&>.grid>*]:min-w-0">{children}</div>}
     </details>

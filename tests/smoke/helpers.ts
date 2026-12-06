@@ -27,7 +27,7 @@ export async function addSession(context: BrowserContext, c: { name: string; val
 
 // The analytics page folds its details (and the app section) away: open every closed one so their content is drawn
 export async function openFolds(page: import('@playwright/test').Page) {
-  const closed = page.locator('main details:not([open]) > summary');
+  const closed = page.locator('main details[data-fold]:not([open]) > summary');
   await closed.first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
   for (let n = await closed.count(); n > 0; n = await closed.count()) await closed.first().click();
 }

@@ -14,7 +14,7 @@ async function open(page: Page, request: import('@playwright/test').APIRequestCo
   await addSession(page.context(), await login(request, who));
   await page.route('**/api/overview/data*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
   await page.goto(path);
-  if (path === '/overview/') await openFolds(page);
+  if (path.startsWith('/overview/')) await openFolds(page);
   await expect(page.locator('#verdict-h')).not.toBeEmpty();
 }
 
