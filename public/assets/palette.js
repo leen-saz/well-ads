@@ -1,7 +1,7 @@
 // The command palette and keyboard shortcuts (docs/PRD.md §4.5, milestone M4). On every page, Astro and pipeline alike.
 //   Ctrl/⌘+K or «/» : open the palette (search pages and actions this user may open, Arabic or English)
 //   ?               : the list of shortcuts
-//   g then a/h/c/s/p: go to approvals / Ahlam / decisions board / social / the performance overview
+//   g then a/h/c/s/p: go to approvals / Ahlam / decisions board / social / analytics
 // Nothing here changes data: every entry only opens a page. Money or publishing steps keep their own confirmation there.
 // Keys are ignored while the user types in a field (the palette's own box aside) and while another dialog is open.
 const STATE = { me: null, L: (a) => a, sections: () => [] };
@@ -91,7 +91,7 @@ function buildHelp() {
     [['G', 'H'], L('أحلم', 'Ahlam')],
     [['G', 'C'], L('لوحة القرارات', 'Decision board')],
     [['G', 'S'], L('النشر', 'Publishing')],
-    [['G', 'P'], L('نظرة عامة على الأداء', 'Performance overview')],
+    [['G', 'P'], L('التحليلات', 'Analytics')],
     [['J', 'K'], L('التنقل في القوائم (الاعتمادات ولوحة القرارات)', 'Move in lists (approvals, decisions)')],
     [['?'], L('هذي القائمة', 'This list')],
   ];

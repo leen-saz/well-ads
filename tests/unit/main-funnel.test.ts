@@ -114,7 +114,7 @@ describe('main dashboard: customer journey', () => {
     expect(tied).toContain('مبلغ المبيعات: 12,000.00');
     const loose = page({ crm: { rows: [['a', '2026-10-05', '', false, 0]], paid_all: [['2026-10-05', '2026-10-06', 900, 'manual']] } })
       .funnelHTML({ ...base, booked: 0, closeRate: 0, allPaidN: 45, allPaid: 67500, value: 0 }, {}) as string;
-    expect(loose).toContain('إجمالي المدفوع (CRM): 67,500.00');
+    expect(loose).toContain('إجمالي المبيعات (CRM): 67,500.00');
     expect(loose).toMatch(/المبيعات من الإعلانات<\/span><span class="v">غير مربوط/);
     expect(loose).toContain('<b>نظام العملاء / العمليات</b>');
   });

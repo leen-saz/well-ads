@@ -193,10 +193,11 @@ def carry_forward(prev_ads, fresh_ads, prefix):
             out[key] = ad
     return out
 
-GOALS = {"lead": "ليدز", "messages": "محادثات", "profile": "زيارات البروفايل", "traffic": "زيارات الموقع", "other": "أخرى"}
+GOALS = {"lead": "ليدز", "messages": "محادثات", "app_install": "تثبيت التطبيق", "profile": "زيارات البروفايل", "traffic": "زيارات الموقع", "other": "أخرى"}
 def meta_goal(opt):
     if opt in ("QUALITY_LEAD", "LEAD_GENERATION", "OFFSITE_CONVERSIONS"): return "lead"
     if opt in ("REPLIES", "CONVERSATIONS"): return "messages"
+    if opt in ("APP_INSTALLS", "APP_INSTALLS_AND_OFFSITE_CONVERSIONS", "MOBILE_APP_INSTALLS"): return "app_install"
     if opt == "PROFILE_VISIT": return "profile"
     if opt in ("LINK_CLICKS", "LANDING_PAGE_VIEWS"): return "traffic"
     return "other"
@@ -229,7 +230,7 @@ def meta(P):
             P.row(key, x["date_start"], float(x.get("spend", 0)) * fx,
                   x.get("impressions", 0), x.get("inline_link_clicks", 0), act(x.get("actions"), "lead"),
                   act(x.get("actions"), "onsite_conversion.messaging_conversation_started_7d"))
-    f = ("name,effective_status,adset{name,effective_status,optimization_goal},campaign{name,effective_status},"
+    f = ("name,effective_status,adset{name,effective_status,optimization_goal},campaign{name,effective_status,objective},"
          "creative.thumbnail_width(320).thumbnail_height(320){thumbnail_url,image_url,title,body,object_type,video_id,"
          "instagram_permalink_url,effective_object_story_id,object_story_id}")
     def meta_live(a):
@@ -260,6 +261,8 @@ def meta(P):
                  status=meta_word(a, live), live=live, text=(c.get("body") or c.get("title") or "").strip(),
                  link=f"https://adsmanager.facebook.com/adsmanager/manage/ads?act={A[4:]}&selected_ad_ids={ad_id}")
         m["goal"] = goal.get(ad_id) or meta_goal(a["adset"].get("optimization_goal"))
+        if (a.get("campaign") or {}).get("objective"):
+            m["objective"] = a["campaign"]["objective"]
         now = datetime.now(RIYADH)
         dlv.guarded(m, lambda: dlv.meta_state(a, now), lambda: dlv.fresh_from(a.get("created_time"), a.get("updated_time"), now=now))
         # الصورة المحفوظة قد تكون تحت المفتاح القديم m{id} أو تحت موضع واحد.
@@ -416,7 +419,8 @@ def google(P):
                               name=ad.get("name") or (heads[0] if heads else ad["id"]),
                               campaign=camp["name"], group=r["adGroup"]["name"], format=GOOGLE_FORMAT.get(plat, "إعلان"),
                               status=word, live=live, text="\n".join(heads[:5] + desc[:2]),
-                              thumb=None, link=(ad.get("finalUrls") or [None])[0], goal="lead")
+                              thumb=None, link=(ad.get("finalUrls") or [None])[0], goal="lead",
+                              subchannel=camp.get("advertisingChannelSubType") or "")
         else:
             word, live = google_delivery(r["adGroupAd"]["status"], r["adGroup"]["status"], r["campaign"]["status"])
             P.ads[key]["status"] = word
@@ -439,7 +443,8 @@ def google(P):
             P.ads[key] = dict(platform=plat, family="google", channel=camp.get("advertisingChannelType") or "",
                               name=ad.get("name") or ad["id"], campaign=camp["name"], group=r["adGroup"]["name"],
                               format=GOOGLE_FORMAT.get(plat, "إعلان"), status=word, live=live, text="",
-                              thumb=None, link=(ad.get("finalUrls") or [None])[0], goal="lead")
+                              thumb=None, link=(ad.get("finalUrls") or [None])[0], goal="lead",
+                              subchannel=camp.get("advertisingChannelSubType") or "")
         P.status_catalog = True
     except Exception as ex:
         print("جوجل: تعذر تحديث حالة الإعلانات بلا صرف", error_code(ex), file=sys.stderr)
@@ -505,7 +510,8 @@ def snap(P):
         word, live = delivery(a)
         base = dict(platform="snap", family="snap", name=a["name"], campaign=camps[sq["campaign_id"]]["name"], group=sq["name"],
                     status=word, live=live,
-                    goal="lead" if camps[sq["campaign_id"]].get("objective") in ("LEADS", "LEAD_GENERATION") else "other")
+                    goal="lead" if camps[sq["campaign_id"]].get("objective") in ("LEADS", "LEAD_GENERATION") else "other",
+                    objective=camps[sq["campaign_id"]].get("objective") or "")
         now = datetime.now(RIYADH)
         dlv.guarded(base, lambda: dlv.snap_state(a, sq, camps.get(sq["campaign_id"]), now),
                     lambda: dlv.fresh_from(a.get("created_at"), a.get("updated_at"), now=now))

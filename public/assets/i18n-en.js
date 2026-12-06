@@ -1010,7 +1010,7 @@ export const EN = {
   "السقف الشهري لتاب المحتوى و SEO": "Monthly cap for the Content and SEO tab",
   "السقف الشهري لتاب المدير": "Monthly cap for the Manager tab",
   "السقف الشهري لتاب المعرفة": "Monthly cap for the Knowledge tab",
-  "السقف الشهري لتاب ملخص الأداء": "Monthly cap for the Performance summary tab",
+  "السقف الشهري لتاب التحليلات": "Monthly cap for the Analytics tab",
   "الشعار": "Logo",
   "الشهر": "Month",
   "الصرف (ريال)": "Spend (SAR)",

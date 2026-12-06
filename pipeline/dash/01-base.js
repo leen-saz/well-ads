@@ -11,11 +11,11 @@ const EN = {
   'ميتا · سناب شات · تيك توك — كل المبالغ بالريال السعودي':'Meta · Snapchat · TikTok — amounts in Saudi riyals',
   'قارن جنب بعض':'Compare side by side',
   'الإقفالات (مدفوعة)':'Closings (paid)',
-  'المدفوع':'Paid',
+  'المبيعات':'Sales',
   'النتيجة':'Outcome',
   'فلاتر أكثر':'More filters',
   'صفحات اللوحة':'Dashboard pages',
-  'نظرة عامة':'Overview',
+  'التحليلات':'Analytics',
   'المنصات والحملات':'Platforms and campaigns',
   'طريقة الحساب':'How it is calculated',
   'شخصيات الجمهور':'Audience personas',
@@ -42,11 +42,11 @@ const EN = {
   'العائد من الإعلانات':'ROAS from ads',
   'من نقرة إلى ليد':'Click to lead',
   'من ليد إلى إقفالة':'Lead to closing',
-  'الإقفالات والمدفوع من كل المصادر في نظام العملاء (مدفوعات ميسّر). العائد على الصرف = المدفوع ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.':'Closings and paid come from every source in the CRM (Moyasar payments). Return on spend = paid ÷ spend. Cost per customer = spend ÷ closings.',
+  'الإقفالات والمبيعات من كل المصادر في نظام العملاء (مدفوعات ميسّر). العائد على الصرف = المبيعات ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.':'Closings and paid come from every source in the CRM (Moyasar payments). Return on spend = paid ÷ spend. Cost per customer = spend ÷ closings.',
   'إقفالات من الإعلانات':'Closings from ads',
   'العائد على الإعلان':'ROAS',
   'الإقفالات (كل المصادر)':'Closings (all sources)',
-  'المدفوع (كل المصادر)':'Paid (all sources)',
+  'المبيعات (كل المصادر)':'Sales (all sources)',
   'الإقفالات حسب':'Closings by',
   'يوم الليد':'Lead day',
   'يوم الدفع':'Payment day',
@@ -411,7 +411,7 @@ function syncLangUrl(){
 }
 const DEP_EN={iv:'IV Drips', midwife:'Midwifery / Maternity', foot:'Foot Alignment', renan:'Renan Child Health'};
 const PL_EN={facebook:'Facebook',instagram:'Instagram',messenger:'Messenger',threads:'Threads',meta:'Meta',snap:'Snapchat',tiktok:'TikTok',google:'Google',google_search:'Google · Search',google_pmax:'Google · Performance Max',google_display:'Google · Display',google_video:'Google · YouTube',google_demand_gen:'Google · Demand Gen',google_shopping:'Google · Shopping',google_app:'Google · App',google_smart:'Google · Smart',google_local:'Google · Local',google_hotel:'Google · Hotel',google_travel:'Google · Travel'};
-const GOAL_EN={lead:'Leads',messages:'Conversations',profile:'Profile visits',traffic:'Website visits',other:'Other'};
+const GOAL_EN={lead:'Leads',messages:'Conversations',app_install:'App',profile:'Profile visits',traffic:'Website visits',other:'Other'};
 function depName(k){
   if(!k || HIDDEN_DEPT.has(k) || !DEP[k]) return '';
   return LANG==='en' && DEP_EN[k] ? DEP_EN[k] : DEP[k].ar;
@@ -423,8 +423,11 @@ function platName(p){
 }
 function goalName(g){
   if(LANG==='en' && GOAL_EN[g]) return GOAL_EN[g];
-  return (D.goals||{})[g] || (LANG==='en'?'Other':'أخرى');
+  return (D.goals||{})[g] || (g==='app_install'?(LANG==='en'?'App':'تطبيق'):(LANG==='en'?'Other':'أخرى'));
 }
+// An app-install ad's result is installs, which the data does not carry yet: say so, never a zero
+const isApp = a => !!a && a.goal==='app_install';
+function waitTxt(){ return LANG==='en'?'Awaiting link':'بانتظار الربط'; }
 function money(){ return LANG==='en'?'SAR':'ريال'; }
 function pendingCopy(kind){
   if(kind==='tiktok') return LANG==='en'?EN['يحتاج بيانات تيك توك العضوي']:'يحتاج بيانات تيك توك العضوي';

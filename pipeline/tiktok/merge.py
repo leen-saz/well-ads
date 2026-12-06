@@ -21,7 +21,7 @@ import argparse, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import datetime, timedelta, timezone
 
-GOAL = {"LEAD_GENERATION": "lead", "WEB_CONVERSIONS": "lead", "ENGAGEMENT": "profile", "VIDEO_VIEWS": "other", "TRAFFIC": "traffic"}
+GOAL = {"LEAD_GENERATION": "lead", "WEB_CONVERSIONS": "lead", "ENGAGEMENT": "profile", "VIDEO_VIEWS": "other", "TRAFFIC": "traffic", "APP_PROMOTION": "app_install", "APP_INSTALL": "app_install"}
 STATUS = {"AD_STATUS_DELIVERY_OK": "نشط", "AD_STATUS_CAMPAIGN_EXCEED": "حد صرف الحملة خلص", "AD_STATUS_BUDGET_EXCEED": "حد صرف المجموعة خلص", "AD_STATUS_CAMPAIGN_DISABLE": "الحملة متوقفة", "AD_STATUS_ADGROUP_DISABLE": "المجموعة متوقفة",
           "AD_STATUS_DISABLE": "متوقف", "AD_STATUS_DELETE": "محذوف", "AD_STATUS_CAMPAIGN_DELETE": "محذوف", "AD_STATUS_ADGROUP_DELETE": "محذوف"}
 # Destination: a TikTok ad that opens WhatsApp (deep link / messaging destination) never reports leads on the platform,

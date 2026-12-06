@@ -2,7 +2,7 @@
 import { shell, $, esc } from '/assets/common.js';
 
 export default async function mount() {
-  const me = await shell({ active: 'overview', title: 'ملخص الأداء' });
+  const me = await shell({ active: 'overview', title: 'التحليلات' });
   // The summary's numbers need the analytics access (ceo) too. Without it the strip does not offer this page; opened by its address, it says so in
   // plain words instead of the server's refusal. (The permission rules are the server's and are unchanged.)
   if (me.role !== 'owner' && !(me.dashboards || []).includes('ceo')) {

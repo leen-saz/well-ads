@@ -4,7 +4,7 @@
 import '../../../pipeline/dash/00-judge.js';
 import type { Formats, Input, Judge, Targets, Verdict } from '../../../pipeline/dash/00-judge.js';
 import { type CrmBy, outcome } from './analytics';
-import { type Dash, lastDay } from './numbers';
+import { type Dash, isAppInstall, lastDay } from './numbers';
 import { fixed, qty } from './format';
 import { pageLang } from './lang';
 
@@ -42,7 +42,7 @@ export function judgeInput(d: Dash, from: string, to: string, by: CrmBy, plat: s
   let cohort = null;
   if (crm) {
     const byDay = new Map<string, number>();
-    for (const r of d.rows ?? []) if (d.ads?.[String(r[0])]) { const day = String(r[1]); byDay.set(day, (byDay.get(day) ?? 0) + n(r[5]) + n(r[6])); }
+    for (const r of d.rows ?? []) if (d.ads?.[String(r[0])] && !isAppInstall(d.ads[String(r[0])])) { const day = String(r[1]); byDay.set(day, (byDay.get(day) ?? 0) + n(r[5]) + n(r[6])); }
     const paid: [string, string | null][] = crm.paid_all
       ? crm.paid_all.map(r => [String(r[0] ?? ''), r[1] ? String(r[1]) : null])
       : (crm.rows ?? []).filter(r => r[3]).map(r => [String(r[1] ?? ''), r[2] ? String(r[2]) : null]);

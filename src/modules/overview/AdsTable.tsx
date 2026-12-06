@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { type AdRow, type Dash, adDaily, byAd, goalName, platformName } from './numbers';
+import { type AdRow, type Dash, adDaily, byAd, goalName, isAppInstall, platformName, waiting } from './numbers';
 import { DayChart } from './TrendChart';
 import { DeliveryBadge } from './DeliveryBadge';
 import { pct, qty, sar } from './format';
@@ -41,6 +41,21 @@ const sortable = (ar: string, en: string) => function Head({ column }: { column:
   );
 };
 
+// An app-install ad: result = installs (the platform's own count) and cost = CPI; «بانتظار الربط» until the data has installs, never a zero.
+// Every cost shows its basis (what it was divided by) next to it.
+const Waiting = () => <span className="text-xs text-muted-foreground">{waiting()}</span>;
+function ResultCell({ r }: { r: AdRow }) {
+  if (isAppInstall(r)) return r.installs == null ? <Waiting /> : <span className="tabular-nums">{qty(r.installs)} <span className="text-xs text-muted-foreground">{T('تحميل', 'installs')}</span></span>;
+  return <span className="tabular-nums">{qty(r.results)}</span>;
+}
+function CostCell({ r }: { r: AdRow }) {
+  const app = isAppInstall(r);
+  if (app && (r.installs == null || r.cpr == null)) return <><Waiting /><div className="text-[11px] text-muted-foreground">{T('CPI = الصرف ÷ التحميلات', 'CPI = spend ÷ installs')}</div></>;
+  if (r.cpr == null) return <span className="tabular-nums">—</span>;
+  const n = app ? r.installs ?? 0 : r.results;
+  return <><span className="tabular-nums">{sar(r.cpr)}</span><div className="text-[11px] text-muted-foreground">{app ? 'CPI · ' : ''}{T(`${sar(r.spend)} ÷ ${qty(n)} ${app ? 'تحميل' : 'نتيجة'}`, `${sar(r.spend)} ÷ ${qty(n)} ${app ? 'installs' : 'results'}`)}</div></>;
+}
+
 const columns: ColumnDef<Feats, AdRow>[] = [
   {
     accessorKey: 'name', header: () => T('الإعلان', 'Ad'), enableHiding: false,
@@ -58,10 +73,10 @@ const columns: ColumnDef<Feats, AdRow>[] = [
     cell: ({ row }) => <DeliveryBadge ad={row.original} />,
   },
   { accessorKey: 'spend', header: sortable('الصرف', 'Spend'), cell: ({ row }) => <span className="tabular-nums">{sar(row.original.spend)}</span> },
-  { accessorKey: 'results', header: sortable('النتائج', 'Results'), cell: ({ row }) => <span className="tabular-nums">{qty(row.original.results)}</span> },
+  { accessorKey: 'results', header: sortable('النتائج', 'Results'), cell: ({ row }) => <ResultCell r={row.original} /> },
   {
     accessorKey: 'cpr', header: sortable('تكلفة النتيجة', 'Cost per result'), sortUndefined: 'last',
-    cell: ({ row }) => <span className="tabular-nums">{sar(row.original.cpr)}</span>,
+    cell: ({ row }) => <CostCell r={row.original} />,
   },
   { accessorKey: 'ctr', header: sortable('نسبة النقر', 'Click rate'), sortUndefined: 'last', cell: ({ row }) => <span className="tabular-nums">{pct(row.original.ctr)}</span> },
 ];
@@ -156,12 +171,15 @@ export function AdsTable({ data, from, to }: { data: Dash; from: string; to: str
               </SheetHeader>
               <div className="grid gap-4 overflow-y-auto px-4 pb-6">
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  {[[T('الصرف', 'Spend'), sar(open.spend)], [T('النتائج', 'Results'), qty(open.results)], [T('تكلفة النتيجة', 'Cost per result'), sar(open.cpr)], [T('نسبة النقر', 'Click rate'), pct(open.ctr)]].map(([l, v]) => (
-                    <div key={l} className="rounded-lg border p-3"><div className="text-muted-foreground">{l}</div><div className="text-lg font-semibold tabular-nums">{v}</div></div>
+                  {(isAppInstall(open)
+                    ? [[T('الصرف', 'Spend'), sar(open.spend)], [T('التحميلات', 'Installs'), open.installs == null ? waiting() : qty(open.installs)], [T('تكلفة التحميل (CPI)', 'Cost per install (CPI)'), open.cpr == null ? waiting() : sar(open.cpr)], [T('نسبة النقر', 'Click rate'), pct(open.ctr)], [T('نقرة إلى تحميل', 'Click to install'), open.installs == null || !open.clicks ? waiting() : pct(open.installs / open.clicks)]]
+                    : [[T('الصرف', 'Spend'), sar(open.spend)], [T('النتائج', 'Results'), qty(open.results)], [T('تكلفة النتيجة', 'Cost per result'), sar(open.cpr)], [T('نسبة النقر', 'Click rate'), pct(open.ctr)]]
+                  ).map(([l, v]) => (
+                    <div key={l} className="rounded-lg border p-3"><div className="text-muted-foreground">{l}</div><div className={`text-lg font-semibold tabular-nums ${v === waiting() ? 'text-base font-medium text-muted-foreground' : ''}`}>{v}</div></div>
                   ))}
                 </div>
                 <div><div className="mb-1 text-sm font-medium">{T('الصرف كل يوم', 'Spend per day')}</div><DayChart days={adDaily(data, open.key, from, to)} metric="spend" height={180} /></div>
-                <div><div className="mb-1 text-sm font-medium">{T('النتائج كل يوم', 'Results per day')}</div><DayChart days={adDaily(data, open.key, from, to)} metric="results" height={180} /></div>
+                {!isAppInstall(open) && <div><div className="mb-1 text-sm font-medium">{T('النتائج كل يوم', 'Results per day')}</div><DayChart days={adDaily(data, open.key, from, to)} metric="results" height={180} /></div>}
               </div>
             </>
           )}

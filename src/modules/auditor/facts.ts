@@ -49,7 +49,8 @@ function window_(d: Raw, from: string, to: string): { all: Tally; plat: Map<stri
     const day = String(r[1]);
     if (day < from || day > to) continue;
     const ad = d.ads?.[String(r[0])];
-    if (!ad) continue;
+    // App-install ads are not part of the lead funnel (their result is an install): out of every number the judge quotes
+    if (!ad || ad.goal === 'app_install') continue;
     const key = String(r[0]);
     const m = perAd.get(key) ?? new Map();
     const c = m.get(day) ?? [0, 0, 0, 0, 0, 0];
@@ -88,7 +89,7 @@ function usual(d: Raw, to: string, plat?: string) {
   const from = dayAdd(to, -29), byDay = new Map<string, Tally>();
   for (const r of rowsOf(d)) {
     const day = String(r[1]), ad = d.ads?.[String(r[0])];
-    if (day < from || day > to || !ad || (plat && ad.platform !== plat)) continue;
+    if (day < from || day > to || !ad || ad.goal === 'app_install' || (plat && ad.platform !== plat)) continue;
     const t = byDay.get(day) ?? blank();
     t.spend += n(r[2]); t.impr += n(r[3]); t.clicks += n(r[4]); t.results += n(r[5]) + n(r[6]);
     if (ad.goal === 'lead') { t.ls += n(r[2]); t.ln += n(r[5]); }

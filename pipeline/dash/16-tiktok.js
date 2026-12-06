@@ -1,7 +1,7 @@
 // ---- TikTok: loaded live from the viewer's TikTok for Business connector, merged into D.ads / D.rows
 const TT_SERVER = 'TikTok for Business';
 const TT_STATUS = {AD_STATUS_DELIVERY_OK:'نشط', AD_STATUS_CAMPAIGN_DISABLE:'الحملة متوقفة', AD_STATUS_CAMPAIGN_EXCEED:'حد صرف الحملة خلص', AD_STATUS_BUDGET_EXCEED:'حد صرف المجموعة خلص'};
-const TT_GOAL = {LEAD_GENERATION:'lead', WEB_CONVERSIONS:'lead', ENGAGEMENT:'profile', TRAFFIC:'traffic'};
+const TT_GOAL = {LEAD_GENERATION:'lead', WEB_CONVERSIONS:'lead', ENGAGEMENT:'profile', TRAFFIC:'traffic', APP_PROMOTION:'app_install', APP_INSTALL:'app_install'};
 let TT = {state:'loading', msg:'', retry:false, at:''};
 const ttData = r => { let p=r&&(r.payload!=null?r.payload:(r.content&&r.content[0]&&r.content[0].text)); if(p&&typeof p==='object'&&!('data' in p)&&!('code' in p)&&typeof p.result==='string') p=p.result; if(typeof p==='string'){ try{p=JSON.parse(p);}catch(e){ throw {code:'tool_error',message:p}; } }
   if(p&&typeof p.code==='number'&&p.code!==0) throw {code:'tool_error',message:p.message||('TikTok '+p.code)}; return (p&&p.data)||p||{}; };

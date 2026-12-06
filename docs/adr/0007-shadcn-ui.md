@@ -8,7 +8,7 @@
 - React كقطع تفاعلية داخل Astro (`@astrojs/react`)، بس للصفحات اللي تحتاجها. باقي الصفحات تبقى بدون React.
 - مكوّنات shadcn في `src/components/ui/`، بكلاسات منطقية (`ms-`/`pe-`/`start-`) للعربي، و`components.json` فيه `rtl: true`.
 - Tailwind v4 في `src/styles/ui.css` بس: ألوان وِل بمتغيرات `--ui-*` (ما تتعارض مع `app.css`)، وبدون preflight، ويتحمّل في صفحات shadcn بس.
-- أول تاب: «نظرة عامة» (`src/modules/overview/`).
+- أول تاب: «التحليلات» (`src/modules/overview/`).
 
 **البدائل:** نكمل HTML يدوي (أبطأ ويتكرر)، أو React للموقع كامل (أثقل، ويتعارض مع المرحلة 4).
 

@@ -30,13 +30,13 @@ describe('sidebar', () => {
     });
   }
   it('puts overview, platforms and campaigns, departments, creatives and listening in one Measure group, in that order', () => {
-    const order = ['نظرة عامة', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد'];
+    const order = ['التحليلات', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد'];
     for (const m of [me(), me({ off: ['overview'] })]) expect(secs(m).find(s => s.key === 'measure')!.items.map(i => i.text)).toEqual(order);
     const on = items(me()), off = items(me({ off: ['overview'] }));
     // the old second board entry and the separate creatives page are gone
     expect(on.some(i => i.text === 'لوحة الإعلانات' || i.text === 'ملخص الأداء')).toBe(false);
-    expect(on.find(i => i.text === 'نظرة عامة')?.href).toBe('/overview/');
-    expect(off.find(i => i.text === 'نظرة عامة')?.href).toBe('/');
+    expect(on.find(i => i.text === 'التحليلات')?.href).toBe('/overview/');
+    expect(off.find(i => i.text === 'التحليلات')?.href).toBe('/');
     for (const m of [on, off]) {
       expect(m.find(i => i.text === 'المنصات والحملات')?.href).toBe('/?p=channels');
       expect(m.find(i => i.text === 'الأقسام')?.href).toBe('/?p=depts');
@@ -45,16 +45,16 @@ describe('sidebar', () => {
   });
   it('offers a Measure item only to a user who can open it (no item that answers 403)', () => {
     const tabs = (d: string[], extra: object = {}) => secs({ ...me({ role: 'member', dashboards: d }), ...extra } as ReturnType<typeof me>).find(s => s.key === 'measure')?.items.map(i => i.text);
-    expect(tabs(['ceo', 'creative'])).toEqual(['نظرة عامة', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد']);
+    expect(tabs(['ceo', 'creative'])).toEqual(['التحليلات', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد']);
     expect(tabs(['creative'])).toEqual(['المواد الإعلانية', 'الرصد']);
-    expect(tabs(['ceo'])).toEqual(['نظرة عامة', 'المنصات والحملات', 'الأقسام', 'الرصد']);
+    expect(tabs(['ceo'])).toEqual(['التحليلات', 'المنصات والحملات', 'الأقسام', 'الرصد']);
     expect(tabs([])).toEqual(['الرصد']);
     // a department manager's numbers are theirs: the all-departments summary would answer 403, so the board's overview opens instead
     const dept = secs({ ...me({ role: 'member', dashboards: ['ceo'] }), departments: ['brand'] } as ReturnType<typeof me>).find(s => s.key === 'measure')!.items;
-    expect(dept.find(i => i.text === 'نظرة عامة')?.href).toBe('/');
+    expect(dept.find(i => i.text === 'التحليلات')?.href).toBe('/');
     // the creatives and board views light their own items
     expect(isHere(items(me()).find(i => i.text === 'المواد الإعلانية')!, 'creative')).toBe(true);
-    expect(isHere(items(me()).find(i => i.text === 'نظرة عامة')!, 'ceo')).toBe(true);
+    expect(isHere(items(me()).find(i => i.text === 'التحليلات')!, 'ceo')).toBe(true);
     expect(isHere(items(me()).find(i => i.text === 'المنصات والحملات')!, 'board:channels')).toBe(true);
   });
   it('knows which board view is open from the address', () => {
@@ -86,7 +86,7 @@ describe('sidebar groups', () => {
       'المعرفة': 'system', 'الامتثال': 'system', 'الربط': 'system', 'السجل': 'system', 'المستخدمون': 'system',
       'التصميم': 'produce', 'نص': 'produce', 'صوت وفيديو': 'produce',
       'السوشال': 'distribute', 'الرحلات والرسائل': 'distribute',
-      'نظرة عامة': 'measure', 'المواد الإعلانية': 'measure', 'الرصد': 'measure',
+      'التحليلات': 'measure', 'المواد الإعلانية': 'measure', 'الرصد': 'measure',
       'لوحة القرارات': 'optimize', 'المدير': 'optimize', 'التتبع': 'optimize',
     });
   });
@@ -171,7 +171,7 @@ describe('sidebar groups with their tools under them', () => {
     const n = nav(me(), 'board:channels');
     expect(n.cur?.key).toBe('measure');
     expect(n.entries.filter(e => e.on).map(e => e.key)).toEqual(['measure']);
-    expect(n.entries.find(e => e.key === 'measure')!.items.map(i => i.text)).toEqual(['نظرة عامة', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد']);
+    expect(n.entries.find(e => e.key === 'measure')!.items.map(i => i.text)).toEqual(['التحليلات', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد']);
     const h = html(me(), 'board:channels');
     expect(h.match(/aria-current="page"/g)).toHaveLength(1);
     expect(h).toMatch(/href="\/\?p=channels"[^>]*aria-current="page"/);

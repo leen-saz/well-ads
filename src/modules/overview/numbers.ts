@@ -10,6 +10,13 @@ export interface Ad { name: string; campaign: string; platform: string; dept?: s
 // no leads there, so its spend stays out (same rule as pipeline/dash/03-agg.js). dest is 'whatsapp' | 'unknown' | absent.
 export const isWhatsappDest = (a: { dest?: string }): boolean => a.dest === 'whatsapp';
 export const countsAsLead = (a: { goal?: string; dest?: string }): boolean => a.goal === 'lead' && !isWhatsappDest(a);
+// An app-install ad (pipeline/classify.py goal_of): its result is an install, never a lead or a conversation, and its spend
+// stays out of cost per lead. Installs come from the platform only when the data has them (rows column 7), else «بانتظار الربط».
+export const APP_INSTALL = 'app_install';
+export const isAppInstall = (a: { goal?: string } | undefined): boolean => a?.goal === APP_INSTALL;
+export const WAITING = 'بانتظار الربط';
+export const WAITING_EN = 'Awaiting link';
+export const waiting = (): string => (pageLang() === 'en' ? WAITING_EN : WAITING);
 
 export interface Coverage { coverage_end?: string; synced_at?: string; ok?: boolean; stale_from?: string }
 export interface Dash {
@@ -17,10 +24,17 @@ export interface Dash {
   range?: { start?: string; end?: string; today?: string }; platforms?: Record<string, Coverage>;
   // Set by filterDept (dept.ts): the numbers are one department's, so the CRM's ad-less paid list does not apply
   deptScoped?: string;
+  // Set by filterGoal (goal.ts): the numbers are one goal's, same consequence for the CRM's ad-less paid list
+  goalScoped?: string;
+  // The app's daily aggregates from PostHog (app.ts); optional until the later wiring fills it
+  app?: unknown;
 }
-export interface Totals { spend: number; impr: number; clicks: number; results: number; cpr: number | null; ctr: number | null }
+// results = leads + conversations (never installs). cprSpend is the spend the cost per result is worked out over: all spend
+// except app-install ads', whose result is an install. installs/appSpend: the app-install ads' own installs (null when the
+// data carries none) and spend, for the CPI.
+export interface Totals { spend: number; impr: number; clicks: number; results: number; cpr: number | null; ctr: number | null; cprSpend: number; installs: number | null; appSpend: number; cpi: number | null }
 export interface Day { day: string; spend: number; results: number }
-export interface AdRow extends Totals { key: string; name: string; campaign: string; platform: string; dept: string; goal: string; live: boolean; delivery: string; delivery_reason?: string | undefined; delivery_days_no_spend?: number | undefined }
+export interface AdRow extends Omit<Totals, 'cprSpend' | 'appSpend' | 'cpi'> { key: string; name: string; campaign: string; platform: string; dept: string; goal: string; live: boolean; delivery: string; delivery_reason?: string | undefined; delivery_days_no_spend?: number | undefined }
 
 // Counted in the totals like the main dashboard, but never shown on their own (PRD §3.1)
 export const HIDDEN = new Set(['audience_network', 'meta_whatsapp']);
@@ -44,8 +58,8 @@ export const DEP_EN: Record<string, string> = { iv: 'IV Drips', midwife: 'Midwif
 export const platformName = (p: string): string => platformNameIn(p, pageLang());
 export const platformNameIn = (p: string, lang: 'ar' | 'en'): string => (lang === 'en' ? PLATFORM_EN[p] : PLATFORM[p]) ?? p;
 
-export const GOAL: Record<string, string> = { lead: 'ليدز', messages: 'محادثات' };
-const GOAL_EN: Record<string, string> = { lead: 'Leads', messages: 'Conversations' };
+export const GOAL: Record<string, string> = { lead: 'ليدز', messages: 'محادثات', app_install: 'تطبيق' };
+const GOAL_EN: Record<string, string> = { lead: 'Leads', messages: 'Conversations', app_install: 'App' };
 // The goal's name in the page language; fallback when the ad has none
 export const goalName = (g: string, other = '—'): string => (pageLang() === 'en' ? GOAL_EN[g] : GOAL[g]) ?? (other === '—' ? '—' : pageLang() === 'en' ? 'Other' : other);
 
@@ -77,19 +91,25 @@ function* inRange(d: Dash, from: string, to: string) {
     if (day < from || day > to) continue;
     const ad = ads[key];
     if (!ad) continue;
-    // Results = leads + conversations, for every ad (template.html renderBI)
-    yield { key, ad, day, spend: num(r[2]), impr: num(r[3]), clicks: num(r[4]), res: num(r[5]) + num(r[6]) };
+    // Results = leads + conversations (template.html renderBI); an app-install ad has no leads: its result is installs, if the data has them
+    const app = isAppInstall(ad);
+    yield { key, ad, day, spend: num(r[2]), impr: num(r[3]), clicks: num(r[4]), res: app ? 0 : num(r[5]) + num(r[6]), app, inst: app && typeof r[7] === 'number' && Number.isFinite(r[7]) ? r[7] : null };
   }
 }
 
-function totals(spend: number, impr: number, clicks: number, results: number): Totals {
-  return { spend, impr, clicks, results, cpr: ratio(spend, results), ctr: ratio(clicks, impr) };
+// appSpend/installs: the app-install ads' own (installs null = the data has none yet, never a zero)
+function totals(spend: number, impr: number, clicks: number, results: number, appSpend = 0, installs: number | null = null): Totals {
+  const cprSpend = spend - appSpend;
+  return { spend, impr, clicks, results, cpr: ratio(cprSpend, results), ctr: ratio(clicks, impr), cprSpend, installs, appSpend, cpi: installs ? ratio(appSpend, installs) : null };
 }
 
 export function summarize(d: Dash, from: string, to: string): Totals {
-  let spend = 0, impr = 0, clicks = 0, res = 0;
-  for (const x of inRange(d, from, to)) { spend += x.spend; impr += x.impr; clicks += x.clicks; res += x.res; }
-  return totals(spend, impr, clicks, res);
+  let spend = 0, impr = 0, clicks = 0, res = 0, appSpend = 0, installs: number | null = null;
+  for (const x of inRange(d, from, to)) {
+    spend += x.spend; impr += x.impr; clicks += x.clicks; res += x.res;
+    if (x.app) { appSpend += x.spend; if (x.inst != null) installs = (installs ?? 0) + x.inst; }
+  }
+  return totals(spend, impr, clicks, res, appSpend, installs);
 }
 
 // Which platform moved a number the most between two periods (the 'why' line under a card)
@@ -147,18 +167,24 @@ export function daily(d: Dash, from: string, to: string): Day[] {
 
 // Ads table: hidden platforms stay out of the list (their numbers are still in the totals above)
 export function byAd(d: Dash, from: string, to: string): AdRow[] {
-  const m = new Map<string, { ad: Ad; spend: number; impr: number; clicks: number; res: number }>();
+  const m = new Map<string, { ad: Ad; spend: number; impr: number; clicks: number; res: number; inst: number | null }>();
   for (const x of inRange(d, from, to)) {
     if (HIDDEN.has(x.ad.platform)) continue;
-    const o = m.get(x.key) ?? { ad: x.ad, spend: 0, impr: 0, clicks: 0, res: 0 };
+    const o = m.get(x.key) ?? { ad: x.ad, spend: 0, impr: 0, clicks: 0, res: 0, inst: null };
     o.spend += x.spend; o.impr += x.impr; o.clicks += x.clicks; o.res += x.res;
+    if (x.inst != null) o.inst = (o.inst ?? 0) + x.inst;
     m.set(x.key, o);
   }
   return [...m.entries()]
-    .filter(([, o]) => o.spend > 0 || o.res > 0)
+    .filter(([, o]) => o.spend > 0 || o.res > 0 || (o.inst ?? 0) > 0)
     .map(([key, o]) => ({
       key, name: o.ad.name, campaign: o.ad.campaign, platform: o.ad.platform, dept: o.ad.dept ?? '', goal: o.ad.goal ?? '',
-      live: !!o.ad.live, delivery: deliveryOf(o.ad), delivery_reason: o.ad.delivery_reason, delivery_days_no_spend: o.ad.delivery_days_no_spend, ...totals(o.spend, o.impr, o.clicks, o.res),
+      live: !!o.ad.live, delivery: deliveryOf(o.ad), delivery_reason: o.ad.delivery_reason, delivery_days_no_spend: o.ad.delivery_days_no_spend,
+      // An app-install ad: results = installs and cost = CPI (spend ÷ installs); null while the data has no installs
+      ...((): Omit<Totals, 'cprSpend' | 'appSpend' | 'cpi'> => {
+        const t = totals(o.spend, o.impr, o.clicks, o.res, isAppInstall(o.ad) ? o.spend : 0, o.inst);
+        return isAppInstall(o.ad) ? { spend: t.spend, impr: t.impr, clicks: t.clicks, results: o.inst ?? 0, cpr: t.cpi, ctr: t.ctr, installs: o.inst } : { spend: t.spend, impr: t.impr, clicks: t.clicks, results: t.results, cpr: t.cpr, ctr: t.ctr, installs: null };
+      })(),
     }))
     .sort((a, b) => b.spend - a.spend);
 }

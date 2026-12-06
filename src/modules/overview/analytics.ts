@@ -1,7 +1,7 @@
 // The rest of the analytics overview page, for the overview tab: each platform's share, the month's pace and forecast,
 // cost per lead by weekday, and departments. Pure functions over /dash.json, same rules as pipeline/template.html
 // (renderBI, renderPace, renderDeptMini). rows = [key, day, spend, impr, clicks, leads, conv]
-import { type Ad, type Dash, DEP_AR, DEP_EN, HIDDEN, addDays, countsAsLead, family, holes, platformName } from './numbers';
+import { type Ad, type Dash, DEP_AR, DEP_EN, HIDDEN, addDays, countsAsLead, family, holes, isAppInstall, platformName } from './numbers';
 import { type Lang, T, pageLang, pick } from './lang';
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -15,7 +15,8 @@ function* rows(d: Dash, from: string, to: string): Generator<Row> {
     const key = String(r[0]), day = String(r[1]);
     if (day < from || day > to) continue;
     const ad = ads[key];
-    if (ad) yield { key, ad, day, spend: num(r[2]), impr: num(r[3]), clicks: num(r[4]), leads: num(r[5]), conv: num(r[6]) };
+    // An app-install ad brings installs, never leads or conversations: its platform «lead» columns do not count as results
+    if (ad) { const app = isAppInstall(ad); yield { key, ad, day, spend: num(r[2]), impr: num(r[3]), clicks: num(r[4]), leads: app ? 0 : num(r[5]), conv: app ? 0 : num(r[6]) }; }
   }
 }
 
@@ -145,7 +146,7 @@ export function crmFreshness(d: Dash, now: number = Date.now()): CrmFreshness | 
   if (!crm || crm.newest_lead_at === undefined) return null;   // an older build: nothing is claimed
   const days = [...new Set((d.rows ?? []).map(r => String(r[1])))].sort().slice(-2);
   let adsLeadsRecent = 0;
-  for (const r of d.rows ?? []) if (days.includes(String(r[1])) && d.ads?.[String(r[0])]) adsLeadsRecent += num(r[5]) + num(r[6]);
+  for (const r of d.rows ?? []) if (days.includes(String(r[1])) && d.ads?.[String(r[0])] && !isAppInstall(d.ads[String(r[0])])) adsLeadsRecent += num(r[5]) + num(r[6]);
   const leadAgeH = ageHours(crm.newest_lead_at, now);
   return { leadAgeH, paidAgeH: ageHours(crm.newest_paid_at, now), adsLeadsRecent, stale: leadAgeH != null && leadAgeH >= CRM_STALE_HOURS && adsLeadsRecent > 0 };
 }
@@ -156,7 +157,8 @@ export function outcome(d: Dash, from: string, to: string, by: CrmBy = 'lead', p
   let spend = 0, impr = 0, clicks = 0, leads = 0, conv = 0, ls = 0, ln = 0, lclicks = 0;
   for (const r of d.rows ?? []) {
     const day = String(r[1]);
-    if (day < from || day > to || !d.ads?.[String(r[0])] || (plat && d.ads[String(r[0])]!.platform !== plat)) continue;
+    // The lead journey (funnel, cost per closing, return) is lead-side: app-install ads' spend and clicks stay out of it
+    if (day < from || day > to || !d.ads?.[String(r[0])] || isAppInstall(d.ads[String(r[0])]) || (plat && d.ads[String(r[0])]!.platform !== plat)) continue;
     const s = num(r[2]), l = num(r[5]);
     spend += s; impr += num(r[3]); clicks += num(r[4]); leads += l; conv += num(r[6]);
     if (countsAsLead(d.ads[String(r[0])]!)) { ls += s; ln += l; lclicks += num(r[4]); }
@@ -175,7 +177,7 @@ export function outcome(d: Dash, from: string, to: string, by: CrmBy = 'lead', p
     const day = by === 'paid' ? paidDay : leadDay;
     if (day && day >= from && day <= to) { closingsAll++; if (!plat) { closings++; paid += num(amount); } }
   }
-  if (plat || d.deptScoped) { closings = booked; paid = value; }
+  if (plat || d.deptScoped || d.goalScoped) { closings = booked; paid = value; }
   return {
     spend, impr, clicks, leads, conv, crm: !plat && !!crmData?.paid_all, crmLinked: !!crmData, crmLeads, booked, value, closings, paid,
     cpm: impr ? (1000 * spend) / impr : null, cpc: ratio(spend, clicks), ctr: impr ? (100 * clicks) / impr : null, cpl: ratio(ls, ln),
@@ -258,7 +260,7 @@ export function journey(a: Outcome, l: Lang = 'ar'): { stages: JStage[]; noCrm: 
   const cpl = st(t('تكلفة الليد (صرف حملات الليدز ÷ ليدزها)', 'Cost per lead (lead-campaign spend ÷ its leads)'), 'cpl', 'sar', true), cac = a.crm && none ? { label: t('تكلفة العميل (الصرف ÷ الإقفالات)', 'Cost per customer (spend ÷ closings)'), key: null, now: null, fmt: 'sar' as Fmt, lowerIsBetter: true, missing: t(NO_CLOSINGS, NO_CLOSINGS_EN) } : st(t('تكلفة العميل (الصرف ÷ الإقفالات)', 'Cost per customer (spend ÷ closings)'), 'cac', 'sar', true, linked);
   // The sales amount: every paid closing in the CRM (all platforms), or this platform's ad-linked ones. When the closings
   // aren't tied to ads it is the CRM's total, said so, and the ads' share is «غير مربوط» rather than 0.
-  const amount = st(a.crm && !tied ? t('إجمالي المدفوع (CRM)', 'Total paid (CRM)') : t('مبلغ المبيعات', 'Sales amount'), 'paid', 'sar', false, linked);
+  const amount = st(a.crm && !tied ? t('إجمالي المبيعات (CRM)', 'Total sales (CRM)') : t('مبلغ المبيعات', 'Sales amount'), 'paid', 'sar', false, linked);
   const raw: Omit<JStage, 'width' | 'colour'>[] = [
     { n: t('الوعي', 'Awareness'), hint: t('كم شخص شاف الإعلان', 'How many saw the ad'), main: st(t('الظهور', 'Impressions'), 'impr', 'qty'), sub: [cpm], cost: cpm },
     { n: t('الاهتمام', 'Interest'), hint: t('كم واحد ضغط', 'How many clicked'), main: st(t('نقرات الرابط والسوايب', 'Link clicks and swipes'), 'clicks', 'qty'),
@@ -368,7 +370,7 @@ export type Gran = 'auto' | 'day' | 'week' | 'month';
 // One bar of the trend chart. `plat` = each shown platform's part, for the stacked bars (template.html stacked());
 // hidden platforms count in the totals only, like everywhere else
 export interface PlatPart { spend: number; results: number; leads: number }
-export interface Bucket { day: string; spend: number; results: number; leads: number; impr: number; clicks: number; cpl: Record<string, number | null>; plat: Record<string, PlatPart> }
+export interface Bucket { day: string; appSpend: number; spend: number; results: number; leads: number; impr: number; clicks: number; cpl: Record<string, number | null>; plat: Record<string, PlatPart> }
 export function granOf(from: string, to: string, g: Gran): Exclude<Gran, 'auto'> {
   if (g !== 'auto') return g;
   const n = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
@@ -378,10 +380,10 @@ export function buckets(d: Dash, from: string, to: string, g: Gran = 'auto'): Bu
   const gr = granOf(from, to, g);
   const key = (day: string) => (gr === 'day' ? day : gr === 'week' ? addDays(day, -new Date(day + 'T00:00:00Z').getUTCDay()) : day.slice(0, 8) + '01');
   const out = new Map<string, Bucket & { ls: Record<string, number>; ln: Record<string, number> }>();
-  for (let day = from; day <= to; day = addDays(day, 1)) { const k = key(day); if (!out.has(k)) out.set(k, { day: k, spend: 0, results: 0, leads: 0, impr: 0, clicks: 0, cpl: {}, plat: {}, ls: {}, ln: {} }); }
+  for (let day = from; day <= to; day = addDays(day, 1)) { const k = key(day); if (!out.has(k)) out.set(k, { day: k, appSpend: 0, spend: 0, results: 0, leads: 0, impr: 0, clicks: 0, cpl: {}, plat: {}, ls: {}, ln: {} }); }
   for (const x of rows(d, from, to)) {
     const b = out.get(key(x.day))!;
-    b.spend += x.spend; b.results += x.leads + x.conv; b.leads += x.leads; b.impr += x.impr; b.clicks += x.clicks;
+    b.spend += x.spend; if (isAppInstall(x.ad)) b.appSpend += x.spend; b.results += x.leads + x.conv; b.leads += x.leads; b.impr += x.impr; b.clicks += x.clicks;
     const p = x.ad.platform;
     if (!HIDDEN.has(p)) { const o = (b.plat[p] ??= { spend: 0, results: 0, leads: 0 }); o.spend += x.spend; o.results += x.leads + x.conv; o.leads += x.leads; }
     if (countsAsLead(x.ad) && !HIDDEN.has(p)) { b.ls[p] = (b.ls[p] ?? 0) + x.spend; b.ln[p] = (b.ln[p] ?? 0) + x.leads; }

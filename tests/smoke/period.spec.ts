@@ -1,4 +1,4 @@
-// The one period bar (public/assets/period.js) on the three pages that had the old 7/30/90 buttons: «ملخص الأداء» (Overview),
+// The one period bar (public/assets/period.js) on the three pages that had the old 7/30/90 buttons: «التحليلات» (Analytics),
 // «الرصد» (listening, both tabs) and «المدير» (the agent card). Arabic and English, built Worker, synthetic data only.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -101,7 +101,7 @@ for (const lang of ['ar', 'en'] as const) {
       expect((await page.locator('#paneOrganic').innerText()).split('\n').some(l => OLD.test(l))).toBe(false);
     });
 
-    test('ملخص الأداء: the bar drives every section, and keeps the choice', async ({ page }) => {
+    test('التحليلات: the bar drives every section, and keeps the choice', async ({ page }) => {
       await page.route('**/api/overview/data*', r => r.fulfill({ status: 200, contentType: 'application/json', body: fixture }));
       await page.goto(`/overview/${q}`);
       const root = await bar(page, lang, '.pf');

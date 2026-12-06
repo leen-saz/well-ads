@@ -135,9 +135,9 @@ export function sections(me, L) {
     // نص، تصميم، صوت وفيديو (كل واحد يحمل أقسامه)، ثم المكتبة: كل ما تحفظه من أي تاب
     produce: [...mods('produce'), core('/library/', 'المكتبة', 'Library', FOLDER, 'library', true)],
     distribute: mods('distribute'),
-    // نظرة عامة، المنصات والحملات، الأقسام، المواد الإعلانية، الرصد
+    // التحليلات، المنصات والحملات، الأقسام، المواد الإعلانية، الرصد
     measure: [
-      { ...(ovOk ? core('/overview/', 'نظرة عامة', 'Overview', 'chart', 'overview', true) : core('/', 'نظرة عامة', 'Overview', 'chart', 'ceo')), also: ['ceo'] },
+      { ...(ovOk ? core('/overview/', 'التحليلات', 'Analytics', 'chart', 'overview', true) : core('/', 'التحليلات', 'Analytics', 'chart', 'ceo')), also: ['ceo'] },
       core('/?p=channels', 'المنصات والحملات', 'Platforms and campaigns', 'chart', 'board:channels', has('ceo')),
       core('/?p=depts', 'الأقسام', 'Departments', 'users', 'board:depts', has('ceo')),
       { ...core('/?view=creative', 'المواد الإعلانية', 'Creatives', 'image', 'creative'), also: ['overview:creative'] },

@@ -1,0 +1,18 @@
+{
+  "_note": "هدف الإعلان app_install: تثبيت التطبيق. الاسم أو هدف المنصة. لا يُحسب ليد ولا يدخل تكلفة الليد.",
+  "app_install": {
+    "name_patterns": [
+      "well\\s*app(?![a-z])",
+      "cycle\\s*tracking",
+      "mood\\s*tracking",
+      "(?<![a-z])fasting(?![a-z])",
+      "تطبيق\\s*(ويل|well)",
+      "app\\s*install"
+    ],
+    "objectives": [
+      "APP_PROMOTION", "APP_INSTALL", "APP_INSTALLS", "APP_EVENTS", "APP_CONVERSIONS",
+      "OUTCOME_APP_PROMOTION", "APP_INSTALLS_AND_OFFSITE_CONVERSIONS",
+      "APP_CAMPAIGN", "APP_CAMPAIGN_FOR_ENGAGEMENT", "APP_CAMPAIGN_FOR_PRE_REGISTRATION", "MULTI_CHANNEL"
+    ]
+  }
+}

@@ -1,9 +1,9 @@
-// «ملخص الأداء»: the customer-journey funnel on the built Worker (synthetic data only). /api/overview/data answers
+// «التحليلات»: the customer-journey funnel on the built Worker (synthetic data only). /api/overview/data answers
 // with the parity fixture (tests/parity/fixtures/ads.json), with or without a made-up CRM block.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { login, addSession } from './helpers';
+import { login, addSession, openFolds } from './helpers';
 import { settle } from './settle';
 
 type Row = [string, string, number, number, number, number, number];
@@ -30,6 +30,7 @@ async function open(page: Page, request: import('@playwright/test').APIRequestCo
   await addSession(page.context(), await login(request, 'owner'));
   await page.route('**/api/overview/data*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) }));
   await page.goto('/overview/');
+  await openFolds(page);
   const band = page.locator('svg[role="group"] path').first();
   await expect(band).toHaveAttribute('d', /^M0,/);
   return band;
@@ -157,8 +158,8 @@ test('result card: payment day shows return and cost per customer, lead day says
   const card = page.locator('[data-slot="card"]', { has: page.locator('[data-slot="card-title"]', { hasText: /^النتيجة$/ }) });
   await expect(card.locator('[data-slot="toggle-group-item"]', { hasText: 'يوم الدفع' })).toHaveAttribute('data-state', 'on');
   await expect(card).not.toContainText('لسه بدري');
-  await expect(card).toContainText('المدفوع في الفترة ÷ صرف الفترة');
+  await expect(card).toContainText('المبيعات في الفترة ÷ صرف الفترة');
   await card.locator('[data-slot="toggle-group-item"]', { hasText: 'يوم الليد' }).click();
   await expect(card).toContainText('لسه بدري');
-  await expect(card).not.toContainText('المدفوع في الفترة ÷ صرف الفترة');
+  await expect(card).not.toContainText('المبيعات في الفترة ÷ صرف الفترة');
 });

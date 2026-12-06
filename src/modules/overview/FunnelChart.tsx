@@ -80,7 +80,7 @@ export default function FunnelChart({ stages, steps, verdict, was }: Props) {
                 <text x={x} y={22} textAnchor="middle" className="fill-foreground text-[15px] font-semibold">{i + 1}. {s.n}</text>
                 <text x={x} y={valueY} textAnchor="middle" className={`${onBand ? 'fill-white' : 'fill-foreground'} text-[22px] font-semibold tabular-nums`} style={halo}>{val(s.main)}</text>
                 <text x={x} y={labelY} textAnchor="middle" className={`${onBand ? 'fill-white/90' : 'fill-muted-foreground'} text-[12px]`} style={halo}>{s.main.label}</text>
-                {/* The sale stage's money under its count, with its own label («مبلغ المبيعات», or «إجمالي المدفوع (CRM)» when not tied to ads) */}
+                {/* The sale stage's money under its count, with its own label («مبلغ المبيعات», or «إجمالي المبيعات (CRM)» when not tied to ads) */}
                 {s.amount && <text x={x} y={onBand ? MID + hh + 14 : labelY + 16} textAnchor="middle" className="fill-foreground text-[12px] font-semibold tabular-nums">{s.amount.label}: {val(s.amount)}</text>}
                 <text x={x} y={H - 34} textAnchor="middle" className="fill-muted-foreground text-[12px]">{cost.label}</text>
                 <text x={x} y={H - 14} textAnchor="middle" className={`text-[14px] font-semibold tabular-nums ${i === weakCost ? 'fill-destructive' : 'fill-foreground'}`}>{val(cost)}</text>
