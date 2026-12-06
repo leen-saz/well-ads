@@ -54,7 +54,18 @@ is optional, bad rows are dropped, a repeated day keeps the last, and no valid r
 block is «بانتظار الربط». Last-month comparison only when the block reaches back that far and the earlier window has something in it.
 The block belongs to the whole account: inside one department it is dropped (events carry no department).
 
-## `/overview/` «التطبيق» section
+## `/overview/` (renamed «التحليلات» / Analytics; the URL is unchanged): five headline cards
+
+Only five cards sit at the top (`headline.ts`, `HeadlineCards.tsx`), each with the change against the same days of last month, following the
+period, department and goal filters: **الصرف** (all platforms), **نتائج الليدز** (form leads + chats, as «النتائج» always was), **نتائج التحميلات**
+(the app block's installs, else the platforms' own count), **المبيعات** (CRM «المبيعات» + app `revenue_sar`, split shown: «CRM X · التطبيق Y»,
+each source counted on its own, so a sale present in both systems counts twice: the card says so; no de-duplication yet), and **العائد على الصرف
+(ROAS)** = all sales ÷ all spend, blended (app sales are not attributed to platforms yet; the basis is written on the card).
+«العائد حسب المصدر» stays visible right under them. Everything else (click rate, cost per result, results, funnel, analysis, ads table) and the
+app section are folded into collapsed sections («تفاصيل», «التطبيق»); nothing was deleted. App values read from `dash.app` when present
+and show «بانتظار الربط» only while the block is missing. «المدفوع» (money paid) is now «المبيعات» wherever it means that.
+
+## «التطبيق» section (folded)
 
 Under the leads section (`AppSection.tsx`): installs, sign-ups, closings, revenue (SAR), rates install→sign-up→booking→payment, an app funnel,
 same period picker and month comparison. Visibly reserved «قريباً»: app ad cost, CPI, ROAS, per-platform split (installs have no Airbridge

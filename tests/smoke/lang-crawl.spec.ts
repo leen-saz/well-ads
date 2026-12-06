@@ -9,7 +9,7 @@
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { login, addSession } from './helpers';
+import { login, addSession, openFolds } from './helpers';
 import { MODULES } from '../../src/modules/registry';
 import { nextPaint, settle } from './settle';
 
@@ -190,7 +190,7 @@ for (const lang of ['en', 'ar'] as const) {
       test(`${path} ${lang}`, async ({ page, context, request }) => {
         await addSession(context, await login(request, 'owner'));
         await page.route('**/api/overview/data*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(dashData()) }));
-        await check(path, lang, page, async () => { await page.goto(`${path}${path.includes('?') ? '&' : '?'}lang=${lang}`); });
+        await check(path, lang, page, async () => { await page.goto(`${path}${path.includes('?') ? '&' : '?'}lang=${lang}`); if (path.startsWith('/overview/')) await openFolds(page); });
       });
     }
     for (const path of PUBLIC) {

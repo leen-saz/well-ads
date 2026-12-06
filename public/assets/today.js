@@ -82,7 +82,7 @@ export default async function mount() {
     const top = dc.top || {};
     next = [`راجع ${dc.open === 1 ? 'اقتراح واحد' : dc.open === 2 ? 'اقتراحين' : `${dc.open} اقتراحات`} في لوحة القرارات`,
       `أولها: ${KIND[top.kind] || top.kind || ''} · ${top.target_name || ''}${top.reason ? ` — ${top.reason}` : ''}`, '/control/', 'افتح لوحة القرارات'];
-  } else if (d?.now) next = ['ما فيه شي مستعجل', 'شوف ملخص الأداء وقارن الأسبوع باللي قبله.', secs.some(s => s.items.some(i => i.key === 'overview')) ? '/overview/' : '/', 'افتح ملخص الأداء'];
+  } else if (d?.now) next = ['ما فيه شي مستعجل', 'شوف التحليلات وقارن الأسبوع باللي قبله.', secs.some(s => s.items.some(i => i.key === 'overview')) ? '/overview/' : '/', 'افتح ملخص الأداء'];
   else next = ['ابدأ من أدواتك', 'كل اللي تقدر تفتحه تحت.', null, ''];
   const [h, p, href, cta] = next;
   $('#next').innerHTML = `<div><small class="muted">أهم إجراء اليوم</small><h2>${esc(h)}</h2><p class="muted">${esc(p)}</p></div>${href ? `<a class="btn primary" href="${href}"${href === '/' ? ' data-astro-reload' : ''}>${esc(cta)}</a>` : ''}`;

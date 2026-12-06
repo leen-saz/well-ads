@@ -108,14 +108,14 @@ function renderKpis(now,prev){
     tile('الصرف',sar(a.spend),money(),spend,'spend',keys.map(k=>daySum(k,'spend'))),
     ...(crm ? [
       tile('الإقفالات',fmt(allN),'',delta(allN,b.allPaidN,false),'closings',keys.map(k=>paidIn(k,false)),'feature'),
-      tile('المدفوع',sar(allP),money(),delta(allP,b.allPaid,false),'paid',keys.map(k=>paidIn(k,true))),
+      tile('المبيعات',sar(allP),money(),delta(allP,b.allPaid,false),'paid',keys.map(k=>paidIn(k,true))),
       tile('العائد على الصرف',allN?(mer==null?'—':fmt(mer,2)+'×'):tr('لا توجد إقفالات'),'',delta(mer,merB,false),'ret',null),
     ] : []),
   ].join('');
   // 2) The customer journey: a horizontal pipe that narrows with the numbers, with its analysis (funnelHTML, below)
   $('#kpis').innerHTML = payerHTML(a,now)
     + `<div class="kgroup"><div class="khead"><h3>النتيجة</h3>${toggle}</div><div class="kpis kout">${outcome}</div>`
-    + (crm ? `<p class="knote">${tr('الإقفالات والمدفوع من كل المصادر في نظام العملاء (مدفوعات ميسّر). العائد على الصرف = المدفوع ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.')}</p>` : '') + `</div>`
+    + (crm ? `<p class="knote">${tr('الإقفالات والمبيعات من كل المصادر في نظام العملاء (مدفوعات ميسّر). العائد على الصرف = المبيعات ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.')}</p>` : '') + `</div>`
     + `<div class="kgroup"><div class="khead"><h3>رحلة العميل</h3></div>${funnelHTML(a,b)}`
     + (D.crm ? '' : `<p class="knote">${tr('مرحلة البيع فاضية لأن أرقام نظام العملاء ما وصلت لهالنسخة من اللوحة. أول ما توصل تطلع الإقفالات هنا.')}</p>`) + `</div>`
     + payRankHTML(a,now);
@@ -147,7 +147,7 @@ function payRankHTML(a,now){
   const rows = Object.values(m).sort((x,y)=>y.n-x.n || (x.spend/x.n)-(y.spend/y.n)).slice(0,8);
   const total = a.allPaidN||0, unlinked = Math.max(0,total-(a.booked||0));
   const note = total ? ui(`${qty(unlinked)} من ${qty(total)} إقفالة غير مربوطة بإعلان، وما تدخل في الترتيب. ما نخمّن ربطها.`, `${qty(unlinked)} of ${qty(total)} closings are not linked to an ad and are left out of this ranking. We do not guess links.`) : '';
-  const body = rows.length ? `<div class="tbl"><table><thead><tr><th>${ui('الحملة','Campaign')}</th><th>${ui('المنصة','Platform')}</th><th class="n">${ui('عملاء دافعين','Paying customers')}</th><th class="n">${ui('تكلفة العميل الدافع','Cost per paying customer')}</th><th class="n">${ui('المدفوع','Paid')}</th></tr></thead><tbody>`
+  const body = rows.length ? `<div class="tbl"><table><thead><tr><th>${ui('الحملة','Campaign')}</th><th>${ui('المنصة','Platform')}</th><th class="n">${ui('عملاء دافعين','Paying customers')}</th><th class="n">${ui('تكلفة العميل الدافع','Cost per paying customer')}</th><th class="n">${ui('المبيعات','Paid')}</th></tr></thead><tbody>`
       + rows.map(r=>`<tr><td class="name">${esc(r.name)}</td><td>${platCell(r.p)}</td><td class="n">${fmt(r.n)}</td><td class="n">${r.spend?`${sar(r.spend/r.n)} ${money()}`:'—'}</td><td class="n">${sar(r.value)} ${money()}</td></tr>`).join('') + `</tbody></table></div>`
     : total ? `<p class="payrank-na"><b>${ui('غير مربوط','Not linked')}</b> ${ui('ما فيه إقفالة مربوطة بإعلانها في هالفترة، فما نقدر نرتّب الحملات بالعملاء الدافعين.','No closing is linked to its ad in this period, so campaigns cannot be ranked by paying customers.')}</p>`
     : `<p class="payrank-na"><b>${ui('لا توجد إقفالات','No closings')}</b> ${ui('ما فيه إقفالات مدفوعة في هالفترة.','No paid closings in this period.')}</p>`;
@@ -266,8 +266,8 @@ function funnelHTML(a,b){
      main:kpi(tr('إقفالات مدفوعة'),saleN==null?'—':fmt(saleN),D.crm?delta(saleN,crm?b.allPaidN:b.booked,false):''),
      cost:[tr('تكلفة العميل'),crm&&allN?rs(a.spend/allN):noSale?NONE:'—'],
      // The sales amount: every paid closing in the CRM, called the CRM's total when the closings aren't tied to ads
-     amount:D.crm?[crm&&unlinked?ui('إجمالي المدفوع (CRM)','Total paid (CRM)'):ui('مبلغ المبيعات','Sales amount'),rs(crm?a.allPaid:a.value)]:null,
-     sub:[kpi(crm&&unlinked?ui('إجمالي المدفوع (CRM)','Total paid (CRM)'):ui('مبلغ المبيعات','Sales amount'),D.crm?`${sar(crm?a.allPaid:a.value)} <small>${money()}</small>`:'—',D.crm?delta(crm?a.allPaid:a.value,crm?b.allPaid:b.value,false):'','sub'),
+     amount:D.crm?[crm&&unlinked?ui('إجمالي المبيعات (CRM)','Total sales (CRM)'):ui('مبلغ المبيعات','Sales amount'),rs(crm?a.allPaid:a.value)]:null,
+     sub:[kpi(crm&&unlinked?ui('إجمالي المبيعات (CRM)','Total sales (CRM)'):ui('مبلغ المبيعات','Sales amount'),D.crm?`${sar(crm?a.allPaid:a.value)} <small>${money()}</small>`:'—',D.crm?delta(crm?a.allPaid:a.value,crm?b.allPaid:b.value,false):'','sub'),
        ...(crm?[kpi(ui('المبيعات من الإعلانات','Sales from ads'),noSale?NONE:unlinked?NA:`${sar(a.value||0)} <small>${money()}</small>`,unlinked&&!noSale?'':delta(a.value,b.value,false),'sub')]:[]),
        kpi(tr('إقفالات من الإعلانات'),noSale?NONE:unlinked?NA:fmt(a.booked||0),unlinked||noSale?'':delta(a.booked,b.booked,false),'sub'), kpi(tr('العائد من الإعلانات'),noSale?NONE:unlinked||a.roas==null?(unlinked?NA:'—'):fmt(a.roas,2)+'×',unlinked||noSale?'':delta(a.roas,b.roas,false),'sub')],
      rate:[tr('من ليد إلى إقفالة'),wideRate?pct(saleRate):unlinked?NA:pct(saleRate),wideRate||!unlinked?delta(saleRate,saleRateB,false):'']},

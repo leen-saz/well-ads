@@ -1,4 +1,4 @@
-// «نظرة عامة»: the department filter (kept in ?dept=) and the comparison with the same days of last month. Synthetic data only.
+// «التحليلات»: the department filter (kept in ?dept=) and the comparison with the same days of last month. Synthetic data only.
 import { test, expect } from '@playwright/test';
 import { login, addSession } from './helpers';
 

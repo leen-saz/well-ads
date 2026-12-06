@@ -260,7 +260,7 @@ export function journey(a: Outcome, l: Lang = 'ar'): { stages: JStage[]; noCrm: 
   const cpl = st(t('تكلفة الليد (صرف حملات الليدز ÷ ليدزها)', 'Cost per lead (lead-campaign spend ÷ its leads)'), 'cpl', 'sar', true), cac = a.crm && none ? { label: t('تكلفة العميل (الصرف ÷ الإقفالات)', 'Cost per customer (spend ÷ closings)'), key: null, now: null, fmt: 'sar' as Fmt, lowerIsBetter: true, missing: t(NO_CLOSINGS, NO_CLOSINGS_EN) } : st(t('تكلفة العميل (الصرف ÷ الإقفالات)', 'Cost per customer (spend ÷ closings)'), 'cac', 'sar', true, linked);
   // The sales amount: every paid closing in the CRM (all platforms), or this platform's ad-linked ones. When the closings
   // aren't tied to ads it is the CRM's total, said so, and the ads' share is «غير مربوط» rather than 0.
-  const amount = st(a.crm && !tied ? t('إجمالي المدفوع (CRM)', 'Total paid (CRM)') : t('مبلغ المبيعات', 'Sales amount'), 'paid', 'sar', false, linked);
+  const amount = st(a.crm && !tied ? t('إجمالي المبيعات (CRM)', 'Total sales (CRM)') : t('مبلغ المبيعات', 'Sales amount'), 'paid', 'sar', false, linked);
   const raw: Omit<JStage, 'width' | 'colour'>[] = [
     { n: t('الوعي', 'Awareness'), hint: t('كم شخص شاف الإعلان', 'How many saw the ad'), main: st(t('الظهور', 'Impressions'), 'impr', 'qty'), sub: [cpm], cost: cpm },
     { n: t('الاهتمام', 'Interest'), hint: t('كم واحد ضغط', 'How many clicked'), main: st(t('نقرات الرابط والسوايب', 'Link clicks and swipes'), 'clicks', 'qty'),

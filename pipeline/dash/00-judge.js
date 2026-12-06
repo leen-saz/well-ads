@@ -51,7 +51,7 @@ const JUDGE = (function(){
     {key:'cpa', kind:'cost', link:3, owner:'buyer', target:'cpa', sample:'leads', scope:'sale', label:['تكلفة الإقفالة','Cost per closing'],
       advice:{t:['الإقفالة تكلف أكثر من اللي تستاهله','A closing costs more than it is worth'], w:['الصرف على كل إقفالة أعلى من حصتها من قيمة الإقفالة.','The spend per closing is above its share of what a closing brings.'], d:['وقّف أو قلّل الصرف على اللي ما تجيب إقفالات، وحطه على اللي تجيب.','Cut spend that brings no closings and move it to what does.']}},
     {key:'roas', kind:'ratio', link:3, owner:'mgmt', target:'roas', sample:'leads', scope:'sale', label:['العائد على الصرف','Return on spend'],
-      advice:{t:['العائد أقل من الهدف','Return is under target'], w:['المدفوع من نظام العملاء ما يغطي الصرف بالقدر المطلوب.','What the CRM shows as paid does not cover the spend by the target multiple.'], d:['راجع العرض والتسعير وتوزيع الميزانية بين الأقسام.','Review the offer, the pricing and how the budget is split across departments.']}},
+      advice:{t:['العائد أقل من الهدف','Return is under target'], w:['المبيعات من نظام العملاء ما يغطي الصرف بالقدر المطلوب.','What the CRM shows as paid does not cover the spend by the target multiple.'], d:['راجع العرض والتسعير وتوزيع الميزانية بين الأقسام.','Review the offer, the pricing and how the budget is split across departments.']}},
   ];
 
   const pick = (l, x) => (l === 'en' ? x[1] : x[0]);
@@ -89,7 +89,7 @@ const JUDGE = (function(){
   //       cohort: cohort() | null }. sale.wide: the CRM side covers more than the filtered ads (a platform filter).
   // f: { pct(v), sar(v), x(v), qty(v) } in the page's own formats.
   // One sentence for the cards and the judge: by payment day the return and cost per customer are not «too early»
-  const PAYDAY_NOTE = ['العائد وتكلفة العميل بيوم الدفع: المدفوع في الفترة ÷ صرف الفترة، ويشمل مدفوعات ليدز أقدم.', 'Return and cost per customer by payment day: cash in the period ÷ spend of the period, including payments from older leads.'];
+  const PAYDAY_NOTE = ['العائد وتكلفة العميل بيوم الدفع: المبيعات في الفترة ÷ صرف الفترة، ويشمل مدفوعات ليدز أقدم.', 'Return and cost per customer by payment day: cash in the period ÷ spend of the period, including payments from older leads.'];
   function judge(inp, T, l, f){
     const t = (ar, en) => (l === 'en' ? en : ar);
     const top = inp.top || {}, sale = inp.sale || {}, co = inp.cohort || null;

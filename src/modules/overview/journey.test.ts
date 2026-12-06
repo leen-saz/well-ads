@@ -41,7 +41,7 @@ describe('overview: customer journey', () => {
     const by = (label: string) => a.stages[3]!.sub.find(x => x.label === label);
     expect(by('إقفالات من الإعلانات')).toMatchObject({ key: null, now: null, missing: 'غير مربوط' });
     // Not tied to ads: the amount is the CRM's total, said so, and the ads' share is «غير مربوط», not 0
-    expect(a.stages[3]!.amount).toMatchObject({ label: 'إجمالي المدفوع (CRM)', key: 'paid', now: 1300 });
+    expect(a.stages[3]!.amount).toMatchObject({ label: 'إجمالي المبيعات (CRM)', key: 'paid', now: 1300 });
     expect(by('المبيعات من الإعلانات')).toMatchObject({ now: null, missing: 'غير مربوط' });
     // Lead to closing is judged on the whole CRM even so: 2 paid closings ÷ the ads' leads and chats
     const o = outcome(withAll, '2026-10-15', '2026-10-21');

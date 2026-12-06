@@ -233,7 +233,7 @@ test.describe('sidebar and language (browser)', () => {
     test(`${lang}: the owner's Measure group lists overview, platforms and campaigns, departments, creatives and listening under it`, async ({ page, context, request }) => {
       await addSession(context, await login(request, 'owner'));
       await page.goto(`/overview/?lang=${lang}`);
-      await expect(page.locator('#nv-measure .nv-i')).toHaveText(lang === 'en' ? ['Overview', 'Platforms and campaigns', 'Departments', 'Creatives', 'Social listening'] : ['نظرة عامة', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد']);
+      await expect(page.locator('#nv-measure .nv-i')).toHaveText(lang === 'en' ? ['Analytics', 'Platforms and campaigns', 'Departments', 'Creatives', 'Social listening'] : ['التحليلات', 'المنصات والحملات', 'الأقسام', 'المواد الإعلانية', 'الرصد']);
       await expect(page.locator('.nv-h[data-grp="measure"]')).toHaveAttribute('aria-expanded', 'true');
       await expect(page.locator('#nv-measure .nv-i[aria-current="page"]')).toHaveAttribute('href', '/overview/');
       await expect(page.locator('[data-nv] > a.navi, [data-nv] .nv-g > .nv-h')).toHaveCount(6);   // six groups: no second entry for these pages

@@ -1,4 +1,4 @@
-// النتيجة ورحلة العميل: الإقفالات والمدفوع والعائد وتكلفة العميل من نظام العملاء، وبعدها الرحلة كشريط ينساب بين المراحل
+// النتيجة ورحلة العميل: الإقفالات والمبيعات والعائد وتكلفة العميل من نظام العملاء، وبعدها الرحلة كشريط ينساب بين المراحل
 // (FunnelChart، يتحمّل متأخر) مع تحليل عنق الزجاجة (funnel.ts). الحساب في analytics.ts.
 import * as React from 'react';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,6 +36,26 @@ function Stat({ label, value, now, was, lowerIsBetter, big }: { label: string; v
   );
 }
 
+// Return by source: kept visible under the headline cards (not folded away). Counted on the payment day, so it is never «too early».
+export function SourceReturnCard({ data, from, to }: Props) {
+  const src = sourceReturn(data, from, to, 'paid').filter(x => x.paid > 0);
+  const crm = outcome(data, from, to, 'paid').crm;
+  if (!crm || !src.length) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{T('العائد حسب المصدر', 'Return by source')}</CardTitle>
+        <CardDescription>{T('مبيعات المصدر في نظام العملاء ÷ صرف نفس المنصة. يظهر لأن أغلب الإقفالات منسوبة للمصدر فقط وما تنربط بإعلان.', 'What the CRM says the source sold ÷ that platform’s spend. Shown because most closings are tied to a source only, not to an ad.')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+          {src.map(x => <li key={x.family} className="tabular-nums">{platformNameIn(x.family, pageLang())}: <b>{x.roas != null ? x2(x.roas) : '—'}</b> · {qty(x.closings)} {T('إقفالة', 'closings')} · {sar(x.paid)} ÷ {sar(x.spend)} · {T('مربوط بإعلان', 'tied to an ad')}: {qty(x.adLinked)}</li>)}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function OutcomeCards({ data, from, to }: Props) {
   // Payment day by default: counting by the lead's day shows 0 for every recent period (its leads have not matured yet)
   const [by, setBy] = React.useState<CrmBy>('paid');
@@ -44,7 +64,6 @@ export function OutcomeCards({ data, from, to }: Props) {
   // Only by lead day: by payment day the figures are cash in the period ÷ spend of the period, whatever the leads' age (judge.ts)
   const verdict = judgeFunnel(data, from, to, by, undefined, resolveTargets(data, savedTargets()));
   const young = verdict.immature;
-  const src = sourceReturn(data, from, to, by).filter(x => x.paid > 0);
   const early = T('لسه بدري', 'Too early');
   // Last month's same days; none when that window is outside the data, has a platform gap or holds nothing (compare.ts)
   const win = compareWindow(data, from, to);
@@ -57,7 +76,7 @@ export function OutcomeCards({ data, from, to }: Props) {
       <Card>
         <CardHeader>
           <CardTitle>{T('النتيجة', 'Result')}</CardTitle>
-          <CardDescription>{a.crm ? T('الإقفالات والمدفوع من كل المصادر في نظام العملاء. العائد على الصرف = المدفوع ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.', 'Closings and payments from every source in the CRM. Return on spend = paid ÷ spend. Cost per customer = spend ÷ closings.') : crm ? T('إقفالات القسم المربوطة بإعلاناته. العائد على الصرف = المدفوع ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.', 'Closings tied to this department’s ads. Return on spend = paid ÷ spend. Cost per customer = spend ÷ closings.') : T('نظام العملاء مو مربوط، فما فيه إقفالات.', 'The CRM is not connected, so there are no closings.')}</CardDescription>
+          <CardDescription>{a.crm ? T('الإقفالات والمبيعات من كل المصادر في نظام العملاء. العائد على الصرف = المبيعات ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.', 'Closings and payments from every source in the CRM. Return on spend = sales ÷ spend. Cost per customer = spend ÷ closings.') : crm ? T('إقفالات القسم المربوطة بإعلاناته. العائد على الصرف = المبيعات ÷ الصرف. تكلفة العميل = الصرف ÷ الإقفالات.', 'Closings tied to this department’s ads. Return on spend = sales ÷ spend. Cost per customer = spend ÷ closings.') : T('نظام العملاء مو مربوط، فما فيه إقفالات.', 'The CRM is not connected, so there are no closings.')}</CardDescription>
           {crm && (
             <CardAction>
               <ToggleGroup type="single" variant="outline" value={by} onValueChange={x => x && setBy(x as CrmBy)} aria-label={T('الإقفالات حسب', 'Closings by')}>
@@ -71,22 +90,13 @@ export function OutcomeCards({ data, from, to }: Props) {
           <Stat big label={T('الصرف', 'Spend')} value={sar(a.spend)} now={a.spend} was={v('spend')} lowerIsBetter={null} />
           {crm && <>
             <Stat big label={T('الإقفالات', 'Closings')} value={qty(a.closings)} now={a.closings} was={v('closings')} lowerIsBetter={false} />
-            <Stat big label={T('المدفوع', 'Paid')} value={sar(a.paid)} now={a.paid} was={v('paid')} lowerIsBetter={false} />
+            <Stat big label={T('المبيعات', 'Sales')} value={sar(a.paid)} now={a.paid} was={v('paid')} lowerIsBetter={false} />
             <Stat big label={T('العائد على الصرف', 'Return on spend')} value={young ? early : a.closings ? x2(a.mer) : T('لا توجد إقفالات', 'No closings')} now={young ? null : a.mer} was={young ? null : v('mer')} lowerIsBetter={false} />
             <Stat big label={T('تكلفة العميل', 'Cost per customer')} value={young ? early : a.closings ? sar(a.cac) : T('لا توجد إقفالات', 'No closings')} now={young ? null : a.cac} was={young ? null : v('cac')} lowerIsBetter />
           </>}
         </CardContent>
         {crm && young && <p className="px-6 text-sm text-muted-foreground">{T('العائد وتكلفة العميل «لسه بدري»: أغلب ليدز هالفترة أحدث من مدة نضج الإقفال، فإقفالاتها ما اكتملت. جرّب «يوم الدفع» تشوف النقد اللي دخل في الفترة.', 'Return and cost per customer are «too early»: most leads of this period are younger than the closing-maturity window, so their closings are not complete. Try «Payment day» for the cash that came in during the period.')}</p>}
         {crm && verdict.payDayNote && <p className="px-6 text-sm text-muted-foreground">{verdict.payDayNote}</p>}
-        {crm && !!src.length && (
-          <div className="grid gap-1 px-6 text-sm">
-            <span className="font-semibold">{T('العائد حسب المصدر', 'Return by source')}</span>
-            <span className="text-xs text-muted-foreground">{T('مدفوع المصدر في نظام العملاء ÷ صرف نفس المنصة. يظهر لأن أغلب الإقفالات منسوبة للمصدر فقط وما تنربط بإعلان.', 'What the CRM says the source paid ÷ that platform’s spend. Shown because most closings are tied to a source only, not to an ad.')}</span>
-            <ul className="m-0 grid list-none gap-0.5 p-0">
-              {src.map(x => <li key={x.family} className="tabular-nums">{platformNameIn(x.family, pageLang())}: <b>{young ? early : x.roas != null ? x2(x.roas) : '—'}</b> · {qty(x.closings)} {T('إقفالة', 'closings')} · {sar(x.paid)} ÷ {sar(x.spend)} · {T('مربوط بإعلان', 'tied to an ad')}: {qty(x.adLinked)}</li>)}
-            </ul>
-          </div>
-        )}
         {!win && <p className="px-6 text-sm text-muted-foreground">{T(NO_PREV, NO_PREV_EN)}</p>}
       </Card>
       <JourneyCard data={data} from={from} to={to} by={by} />

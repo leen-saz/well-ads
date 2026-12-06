@@ -59,7 +59,7 @@ describe('overview: a period of young leads', () => {
     expect(roas.level).not.toBe('na');
     expect(roas.now).toBeCloseTo(a.mer as number, 5);
     expect(roas.now).toBeCloseTo(1700 / 1050, 5);
-    expect(v.payDayNote).toContain('المدفوع في الفترة ÷ صرف الفترة');
+    expect(v.payDayNote).toContain('المبيعات في الفترة ÷ صرف الفترة');
     expect(v.payDayNote).toContain('أقدم');
   });
 
