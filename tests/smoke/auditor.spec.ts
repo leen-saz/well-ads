@@ -1,7 +1,7 @@
 // «المدقق»: the owner sees a result badge next to the verdict and an audit page; anyone else sees nothing of it, no element and
 // no wording, and the page and API refuse them. Synthetic data only (a made-up dash.json in Leen's proportions).
 import { test, expect, type Page } from '@playwright/test';
-import { login, addSession, BASE } from './helpers';
+import { login, addSession, BASE, openFolds } from './helpers';
 import { synth } from '../../src/modules/auditor/synth';
 
 // Few leads tied to ads, 48 closings in ~4K results: the judge names the sales gap (whole CRM) and the auditor confirms it.
@@ -14,6 +14,7 @@ async function open(page: Page, request: import('@playwright/test').APIRequestCo
   await addSession(page.context(), await login(request, who));
   await page.route('**/api/overview/data*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
   await page.goto(path);
+  if (path === '/overview/') await openFolds(page);
   await expect(page.locator('#verdict-h')).not.toBeEmpty();
 }
 

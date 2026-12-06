@@ -1,4 +1,4 @@
-// التحليلات والمواد الإعلانية بالتفصيل (تابات الأداء): القائمة والعنوان بس. المحتوى قطع React في src/modules/overview تشتغل لحالها.
+// ملخص الأداء والمواد الإعلانية بالتفصيل (تابات الأداء): القائمة والعنوان بس. المحتوى قطع React في src/modules/overview تشتغل لحالها.
 import { shell, $, esc } from '/assets/common.js';
 
 export default async function mount() {
@@ -8,6 +8,6 @@ export default async function mount() {
   if (me.role !== 'owner' && !(me.dashboards || []).includes('ceo')) {
     const c = $('#content');
     c.classList.add('no-ceo');
-    c.insertAdjacentHTML('afterbegin', `<p class="card pad no-ceo-msg" role="status">${esc('التحليلات تحتاج صلاحية أرقام التحليلات. اطلب من المالك يفتحها لك.')}</p>`);
+    c.insertAdjacentHTML('afterbegin', `<p class="card pad no-ceo-msg" role="status">${esc('ملخص الأداء يحتاج صلاحية أرقام التحليلات. اطلب من المالك يفتحها لك.')}</p>`);
   }
 }
