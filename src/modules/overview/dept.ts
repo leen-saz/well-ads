@@ -40,5 +40,7 @@ export function filterDept(d: Dash, dept: string): Dash {
     rows: (d.rows ?? []).filter(r => ads[String(r[0])]),
   };
   if (crm) out.crm = { ...crm, paid_all: undefined, rows: (crm.rows ?? []).filter(r => ads[String(r[0])]) };
+  // The app's events carry no department: a department's numbers never include them (a manager must not see the account's)
+  delete out.app;
   return out;
 }

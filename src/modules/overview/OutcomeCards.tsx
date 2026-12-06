@@ -50,7 +50,7 @@ export function OutcomeCards({ data, from, to }: Props) {
   const win = compareWindow(data, from, to);
   const b: Partial<Outcome> = win ? outcome(data, win.from, win.to, by) : {};
   // One department: the CRM's paid list has no ad, so closings and paid are the ones tied to that department's ads
-  const crm = a.crm || (!!data.deptScoped && a.crmLinked);
+  const crm = a.crm || (!!(data.deptScoped || data.goalScoped) && a.crmLinked);
   const v = (k: keyof Outcome) => (b[k] as number | null | undefined) ?? null;
   return (
     <div className="grid gap-4">

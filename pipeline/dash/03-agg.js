@@ -91,9 +91,11 @@ function applyStat(v){
 }
 function agg(from,to){
   const byAd = {}, byDay = {}, byPlat = {};
-  for(const [k,date,sp,im,cl,ld,cv=0] of D.rows){
+  for(const [k,date,sp,im,cl,ld0,cv0=0] of D.rows){
     if(date<from||date>to) continue;
     const a = ADS[k]; if(!matchesSlice(a)) continue;
+    // An app-install ad has no leads or conversations: its platform «lead» columns are not results
+    const ld = a.goal==='app_install' ? 0 : ld0, cv = a.goal==='app_install' ? 0 : cv0;
     // A TikTok ad that opens WhatsApp reports no leads on the platform: its spend stays out of the cost per lead
     const wa = a.dest==='whatsapp', isLead = a.goal==='lead' && !wa;
     const lg = isLead ? sp : 0;

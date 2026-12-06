@@ -411,7 +411,7 @@ function syncLangUrl(){
 }
 const DEP_EN={iv:'IV Drips', midwife:'Midwifery / Maternity', foot:'Foot Alignment', renan:'Renan Child Health'};
 const PL_EN={facebook:'Facebook',instagram:'Instagram',messenger:'Messenger',threads:'Threads',meta:'Meta',snap:'Snapchat',tiktok:'TikTok',google:'Google',google_search:'Google · Search',google_pmax:'Google · Performance Max',google_display:'Google · Display',google_video:'Google · YouTube',google_demand_gen:'Google · Demand Gen',google_shopping:'Google · Shopping',google_app:'Google · App',google_smart:'Google · Smart',google_local:'Google · Local',google_hotel:'Google · Hotel',google_travel:'Google · Travel'};
-const GOAL_EN={lead:'Leads',messages:'Conversations',profile:'Profile visits',traffic:'Website visits',other:'Other'};
+const GOAL_EN={lead:'Leads',messages:'Conversations',app_install:'App',profile:'Profile visits',traffic:'Website visits',other:'Other'};
 function depName(k){
   if(!k || HIDDEN_DEPT.has(k) || !DEP[k]) return '';
   return LANG==='en' && DEP_EN[k] ? DEP_EN[k] : DEP[k].ar;
@@ -423,8 +423,11 @@ function platName(p){
 }
 function goalName(g){
   if(LANG==='en' && GOAL_EN[g]) return GOAL_EN[g];
-  return (D.goals||{})[g] || (LANG==='en'?'Other':'أخرى');
+  return (D.goals||{})[g] || (g==='app_install'?(LANG==='en'?'App':'تطبيق'):(LANG==='en'?'Other':'أخرى'));
 }
+// An app-install ad's result is installs, which the data does not carry yet: say so, never a zero
+const isApp = a => !!a && a.goal==='app_install';
+function waitTxt(){ return LANG==='en'?'Awaiting link':'بانتظار الربط'; }
 function money(){ return LANG==='en'?'SAR':'ريال'; }
 function pendingCopy(kind){
   if(kind==='tiktok') return LANG==='en'?EN['يحتاج بيانات تيك توك العضوي']:'يحتاج بيانات تيك توك العضوي';

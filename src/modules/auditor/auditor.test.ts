@@ -41,6 +41,18 @@ describe('auditor: Leen\'s proportions', () => {
     expect(f.crm.closingsAll).toBe(o.closingsAll); expect(f.crm.bookedAll).toBe(o.bookedAll);
   });
 
+  it('app-install ads are ignored by both paths: the audit finds no mismatch and the numbers stay the lead funnel\'s', () => {
+    const base = recompute(d, from, to);
+    const extra = JSON.parse(JSON.stringify(d)) as typeof d & { ads: Record<string, Record<string, unknown>>; rows: unknown[][] };
+    extra.ads['app1'] = { name: 'Well App', campaign: 'App install', platform: 'tiktok', goal: 'app_install', dept: 'brand' };
+    for (let day = from; day <= to; day = new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10)) extra.rows.push(['app1', day, 500, 90000, 4000, 30, 10]);
+    const f = recompute(extra, from, to), o = outcome(extra, from, to);
+    expect(f.scope).toEqual(base.scope);
+    expect(f.scope.ctr).toBeCloseTo(o.ctr!, 9); expect(f.scope.cpm).toBeCloseTo(o.cpm!, 9); expect(f.scope.c2r).toBeCloseTo(o.clickToResult!, 9);
+    const r = audit(extra, claimFromJudge(extra, from, to));
+    expect(ids(r).filter(i => i.startsWith('mismatch') || i.startsWith('chain') || i.startsWith('owner'))).toEqual([]);
+  });
+
   it('partial attribution: the judge names the sales gap itself (whole CRM); a «no problem» claim is still contradicted', () => {
     // Few leads tied to ads: the marketing judge reads lead to closing on the whole CRM (48 closings in ~4K results)
     // A period of mature leads (older than the 30-day window): a young period is «too early», not judged (see maturity.test.ts)

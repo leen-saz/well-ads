@@ -2,7 +2,7 @@
 // numbers for the period, its versions side by side, and the ads under it. Pure functions over /dash.json, same rules
 // as the creative wall (pipeline/dash/10-creative.js): cost per lead counts only lead-goal spend and leads
 // (leadSpend / leadN), and video numbers are lifetime. rows = [key, day, spend, impr, clicks, leads, conv]
-import { type Ad, type Dash, countsAsLead, family } from './numbers';
+import { type Ad, type Dash, countsAsLead, family, isAppInstall } from './numbers';
 import { ideaKey } from './analytics';
 
 // Lifetime video numbers (pipeline/fetch_data.py vid_doc): i impressions, v first-seconds views, c watched to the end
@@ -12,8 +12,11 @@ export interface CreativeAd extends Ad {
   preview_url?: string; permalink?: string; image_url?: string; link?: string;
 }
 
-export interface Sums { spend: number; impr: number; clicks: number; leads: number; conv: number; leadSpend: number; leadN: number }
-export interface Metrics extends Sums { results: number; cpl: number | null; ctr: number | null; hook: number | null; hold: number | null }
+// appSpend/installs/instN: the app-install ads' spend, their installs and the count of rows that carried installs
+export interface Sums { spend: number; impr: number; clicks: number; leads: number; conv: number; leadSpend: number; leadN: number; appSpend: number; installs: number; instN: number }
+// app: every ad in it is an app-install ad. Its result is installs (null = the data has none yet: «بانتظار الربط», never a zero),
+// its cost is the CPI = appSpend ÷ installs, and its rate is click → install. results/cpl stay lead-side (0 / null for it).
+export interface Metrics extends Sums { results: number; cpl: number | null; ctr: number | null; hook: number | null; hold: number | null; app: boolean; installsOrNull: number | null; cpi: number | null; clickToInstall: number | null }
 // One ad key (a Meta ad has one key per placement: m123|facebook, m123|instagram)
 export interface AdStat extends Metrics { key: string; ad: CreativeAd }
 // One version of the idea = one ad across its placements
@@ -29,7 +32,7 @@ export type Sort = 'spend' | 'results' | 'cpl' | 'ctr' | 'hook';
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const ratio = (a: number, b: number): number | null => (b > 0 ? a / b : null);
-const blank = (): Sums => ({ spend: 0, impr: 0, clicks: 0, leads: 0, conv: 0, leadSpend: 0, leadN: 0 });
+const blank = (): Sums => ({ spend: 0, impr: 0, clicks: 0, leads: 0, conv: 0, leadSpend: 0, leadN: 0, appSpend: 0, installs: 0, instN: 0 });
 const add = (o: Sums, x: Sums) => { for (const f of Object.keys(o) as (keyof Sums)[]) o[f] += x[f]; };
 const base = (key: string) => key.split('|')[0]!;
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
@@ -73,7 +76,11 @@ export function video(ads: { key: string; ad: CreativeAd }[]): { hook: number | 
 }
 
 function metrics(s: Sums, ads: { key: string; ad: CreativeAd }[]): Metrics {
-  return { ...s, results: s.leads + s.conv, cpl: ratio(s.leadSpend, s.leadN), ctr: ratio(s.clicks, s.impr), ...video(ads) };
+  const inst = s.instN > 0 ? s.installs : null;
+  return {
+    ...s, results: s.leads + s.conv, cpl: ratio(s.leadSpend, s.leadN), ctr: ratio(s.clicks, s.impr), ...video(ads),
+    app: ads.length > 0 && ads.every(x => isAppInstall(x.ad)), installsOrNull: inst, cpi: inst ? ratio(s.appSpend, inst) : null, clickToInstall: inst ? ratio(inst, s.clicks) : null,
+  };
 }
 
 // Every ad that spent or brought a result in the period and passes the filters
@@ -83,13 +90,14 @@ export function adStats(d: Dash, from: string, to: string, f: Filters = ALL): Ad
   for (const r of d.rows ?? []) {
     const key = String(r[0]), day = String(r[1]), ad = ads[key];
     if (day < from || day > to || !ad || !matches(ad, f)) continue;
-    const s = num(r[2]), l = num(r[5]), lead = countsAsLead(ad);
+    // An app-install ad has no leads or conversations (its platform «lead» columns do not count); its result is installs, if the data has them (column 7)
+    const app = isAppInstall(ad), s = num(r[2]), l = app ? 0 : num(r[5]), lead = countsAsLead(ad), inst = app && typeof r[7] === 'number' && Number.isFinite(r[7]) ? r[7] : null;
     const o = by.get(key) ?? blank();
-    add(o, { spend: s, impr: num(r[3]), clicks: num(r[4]), leads: l, conv: num(r[6]), leadSpend: lead ? s : 0, leadN: lead ? l : 0 });
+    add(o, { spend: s, impr: num(r[3]), clicks: num(r[4]), leads: l, conv: app ? 0 : num(r[6]), leadSpend: lead ? s : 0, leadN: lead ? l : 0, appSpend: app ? s : 0, installs: inst ?? 0, instN: inst == null ? 0 : 1 });
     by.set(key, o);
   }
   return [...by.entries()]
-    .filter(([, o]) => o.spend > 0 || o.leads + o.conv > 0)
+    .filter(([, o]) => o.spend > 0 || o.leads + o.conv > 0 || o.installs > 0)
     .map(([key, o]) => ({ key, ad: ads[key]!, ...metrics(o, [{ key, ad: ads[key]! }]) }));
 }
 
@@ -147,6 +155,9 @@ export function best(values: (number | null)[], dir: Dir): number | null {
   if (!dir || v.length < 2) return null;
   return dir > 0 ? Math.max(...v) : Math.min(...v);
 }
+
+// The basis of an app-install idea's CPI: its spend and the installs it was divided by
+export const cpiBasis = (m: Metrics): { spend: number; installs: number } | null => (m.cpi != null && m.installsOrNull != null ? { spend: m.appSpend, installs: m.installsOrNull } : null);
 
 // The card shows how cost per lead was worked out whenever it is not simply the spend shown ÷ the leads shown
 export const cplDiffers = (m: Metrics): boolean => m.cpl != null && (m.leadSpend !== m.spend || m.leadN !== m.leads);

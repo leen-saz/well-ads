@@ -15,6 +15,9 @@ import { CrmStale } from './CrmStale';
 import { longDay } from './format';
 import { DeptFilter, readDept, writeDept } from './DeptFilter';
 import { deptOptions, filterDept, resolveDept } from './dept';
+import { GoalFilter } from './GoalFilter';
+import { type GoalKey, filterGoal, readGoal, resolveGoal, writeGoal } from './goal';
+import { AppSection } from './AppSection';
 
 // The chart (Recharts) and the ads table (TanStack Table, menus, the sheet) are separate files: the numbers above them
 // draw first. The chart starts loading at once; the table only when it is about to scroll into view.
@@ -43,7 +46,10 @@ export default function Overview() {
   const [deptRaw, setDeptRaw] = React.useState<string | null>(readDept);
   // The department's own numbers feed every card, chart, funnel and table below (dept.ts)
   const dept = all ? resolveDept(all, deptRaw) : 'all';
-  const data = React.useMemo(() => (all ? filterDept(all, dept) : null), [all, dept]);
+  // The goal (leads / conversations / app) narrows the same data further; it composes with the department (goal.ts)
+  const [goalRaw, setGoalRaw] = React.useState<string | null>(readGoal);
+  const goal = resolveGoal(goalRaw);
+  const data = React.useMemo(() => (all ? filterGoal(filterDept(all, dept), goal) : null), [all, dept, goal]);
 
   if (error) return <p className="ui text-destructive">{error}</p>;
   if (!all || !data) return <OverviewSkeleton />;
@@ -63,14 +69,18 @@ export default function Overview() {
         <p className="text-sm text-muted-foreground">{period ? T(`من ${longDay(from)} إلى ${longDay(end)}، مقارنة بنفس الأيام من الشهر الماضي`, `${longDay(from)} to ${longDay(end)}, compared with the same days of last month`) : ''}</p>
         <div className="flex flex-wrap items-center gap-2">
           <DeptFilter value={dept} options={deptOptions(all)} onChange={k => { setDeptRaw(k); writeDept(k); }} />
+          <GoalFilter value={goal} onChange={(k: GoalKey) => { setGoalRaw(k); writeGoal(k); }} />
           <PeriodFilter id="overview" def="30" ctx={ctx} onChange={setPeriod} />
         </div>
       </div>
       {/* The whole CRM copy, not the department's slice: staleness is the sync's, not a department's */}
       <CrmStale data={all} />
       {period && <>
-      <SectionCards data={data} from={from} to={end} />
-      <OutcomeCards data={data} from={from} to={end} />
+      <SectionCards data={data} from={from} to={end} goal={goal} />
+      {/* The lead journey (closings, return, funnel) is about leads: it steps aside when the goal is the app */}
+      {goal !== 'app_install' && <OutcomeCards data={data} from={from} to={end} />}
+      {/* The app's own numbers, under the leads section; not under a leads-only or conversations-only goal */}
+      {(goal === 'all' || goal === 'app_install') && <AppSection data={data} from={from} to={end} />}
       <React.Suspense fallback={<Skeleton className="h-[640px] rounded-xl" />}><TrendChart data={data} from={from} to={end} /></React.Suspense>
       <div className="grid gap-4 lg:grid-cols-2">
         <ShareCard data={data} from={from} to={end} />

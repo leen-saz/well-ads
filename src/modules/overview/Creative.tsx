@@ -10,9 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { type Dash, DEP_AR, DEP_EN, goalName as goalOf, countsAsLead, isWhatsappDest, lastDay, platformName } from './numbers';
-import { ALL, type CreativeAd, type Dir, type Filters, type Idea, type Metrics, type Sort, best, cplDiffers, ideas, media, options, sortIdeas } from './creatives';
+import { type Dash, DEP_AR, DEP_EN, goalName as goalOf, countsAsLead, isAppInstall, isWhatsappDest, lastDay, platformName, waiting } from './numbers';
+import { ALL, type CreativeAd, type Dir, type Filters, type Idea, type Metrics, type Sort, best, cplDiffers, cpiBasis, ideas, media, options, sortIdeas } from './creatives';
 import { useDash } from './useDash';
+import { GoalFilter } from './GoalFilter';
+import { type GoalKey, readGoal, resolveGoal, writeGoal } from './goal';
 import { DeliveryBadge } from './DeliveryBadge';
 import { PeriodFilter, type Period } from './PeriodFilter';
 import { CreativeSkeleton } from './Skeletons';
@@ -35,7 +37,8 @@ const formatName = (v: string) => (pageLang() === 'en' ? FORMAT_EN[v] ?? v : v);
 export default function Creative() {
   const { data, error } = useDash();
   const [period, setPeriod] = React.useState<Period | null>(null);
-  const [f, setF] = React.useState<Filters>(ALL);
+  // The goal filter is kept in the address (?goal=), like the overview's
+  const [f, setF] = React.useState<Filters>(() => ({ ...ALL, goal: resolveGoal(readGoal()) }));
   const [sort, setSort] = React.useState<Sort>('spend');
   const [shown, setShown] = React.useState(PAGE);
   const [open, setOpen] = React.useState<Idea | null>(null);
@@ -75,7 +78,7 @@ export default function Creative() {
         <Input value={f.q} onChange={e => set('q')(e.target.value)} placeholder={T('ابحث بالاسم أو الحملة أو النص', 'Search by name, campaign or text')} className="col-span-2 h-9 sm:max-w-72" aria-label={T('بحث', 'Search')} />
         {pick('platform', T('المنصة', 'Platform'), T('كل المنصات', 'All platforms'), opts.platforms, platformName)}
         {pick('dept', T('القسم', 'Department'), T('كل الأقسام', 'All departments'), opts.depts, k => deptName(data, k))}
-        {pick('goal', T('الهدف', 'Goal'), T('كل الأهداف', 'All goals'), opts.goals, goalName)}
+        <GoalFilter value={f.goal as GoalKey} onChange={k => { set('goal')(k); writeGoal(k); }} className="w-full sm:w-36" />
         {pick('format', T('الصيغة', 'Format'), T('كل الصيغ', 'All formats'), opts.formats, formatName)}
         <Select value={sort} onValueChange={v => setSort(v as Sort)}>
           <SelectTrigger size="sm" className="col-span-2 w-full sm:ms-auto sm:w-48" aria-label={T('الترتيب', 'Sort')}><SelectValue /></SelectTrigger>
@@ -129,6 +132,19 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
+// An app-install creative: result = installs, cost = CPI (spend ÷ installs), rate = click → install. «بانتظار الربط» until the data has installs.
+const WaitStat = ({ label, note }: { label: string; note: string }) => <Stat label={label} value={waiting()} note={note} />;
+function AppStats({ m }: { m: Metrics }) {
+  const b = cpiBasis(m);
+  return (
+    <>
+      {m.installsOrNull == null ? <WaitStat label={T('التحميلات', 'Installs')} note={T('من عدّاد المنصة', 'From the platform’s count')} /> : <Stat label={T('التحميلات', 'Installs')} value={qty(m.installsOrNull)} />}
+      {b ? <Stat label={T('تكلفة التحميل (CPI)', 'Cost per install (CPI)')} value={sar(m.cpi)} note={T(`${sar(b.spend)} ÷ ${qty(b.installs)} تحميل`, `${sar(b.spend)} ÷ ${qty(b.installs)} installs`)} /> : <WaitStat label={T('تكلفة التحميل (CPI)', 'Cost per install (CPI)')} note={T('الصرف ÷ التحميلات', 'Spend ÷ installs')} />}
+      {m.clickToInstall == null ? <WaitStat label={T('نقرة إلى تحميل', 'Click to install')} note={T('التحميلات ÷ النقرات', 'Installs ÷ clicks')} /> : <Stat label={T('نقرة إلى تحميل', 'Click to install')} value={pct(m.clickToInstall)} note={T(`${qty(m.clicks)} نقرة`, `${qty(m.clicks)} clicks`)} />}
+    </>
+  );
+}
+
 const cplNote = (m: Metrics) => (cplDiffers(m) ? T(`${sar(m.leadSpend)} ÷ ${qty(m.leadN)} ليد`, `${sar(m.leadSpend)} ÷ ${qty(m.leadN)} leads`) : undefined);
 const hookValue = (m: Metrics) => (m.hook == null ? T('صورة أو بدون بيانات', 'Image or no data') : pct(m.hook));
 
@@ -147,8 +163,10 @@ function IdeaCard({ idea, onOpen }: { idea: Idea; onOpen: () => void }) {
         {idea.ad.text && <p className="line-clamp-2 text-sm text-muted-foreground">{idea.ad.text}</p>}
         <div className="grid grid-cols-3 gap-2 text-sm">
           <Stat label={T('الصرف', 'Spend')} value={sar(idea.spend)} />
-          <Stat label={T('النتائج', 'Results')} value={qty(idea.results)} note={idea.conv ? T(`${qty(idea.leads)} ليد · ${qty(idea.conv)} محادثة`, `${qty(idea.leads)} leads · ${qty(idea.conv)} conversations`) : undefined} />
-          <Stat label={T('تكلفة الليد', 'Cost per lead')} value={sar(idea.cpl)} note={cplNote(idea)} />
+          {idea.app ? <AppStats m={idea} /> : <>
+            <Stat label={T('النتائج', 'Results')} value={qty(idea.results)} note={idea.conv ? T(`${qty(idea.leads)} ليد · ${qty(idea.conv)} محادثة`, `${qty(idea.leads)} leads · ${qty(idea.conv)} conversations`) : undefined} />
+            <Stat label={T('تكلفة الليد', 'Cost per lead')} value={sar(idea.cpl)} note={cplNote(idea)} />
+          </>}
           <Stat label={T('نسبة النقر', 'Click rate')} value={pct(idea.ctr)} />
           <Stat label={T('وقفوا يشوفون', 'Stopped to watch')} value={idea.hook == null ? '—' : pct(idea.hook)} />
           <Stat label={T('الظهور', 'Impressions')} value={qty(idea.impr)} />
@@ -171,9 +189,22 @@ const ROWS: [[string, string], (m: Metrics) => number | null, Dir, (v: number | 
   [['الظهور', 'Impressions'], m => m.impr, 0, v => (v == null ? '—' : qty(v))],
 ];
 
+// The same for an app-install creative: installs, CPI and click → install replace the lead rows; a missing value reads «بانتظار الربط»
+const APP_ROWS: typeof ROWS = [
+  [['الصرف', 'Spend'], m => m.spend, 0, sar],
+  [['التحميلات', 'Installs'], m => m.installsOrNull, 1, v => (v == null ? waiting() : qty(v))],
+  [['تكلفة التحميل (CPI)', 'Cost per install (CPI)'], m => m.cpi, -1, v => (v == null ? waiting() : sar(v))],
+  [['نقرة إلى تحميل', 'Click to install'], m => m.clickToInstall, 1, v => (v == null ? waiting() : pct(v))],
+  [['نسبة النقر', 'Click rate'], m => m.ctr, 1, pct],
+  [['وقفوا يشوفون', 'Stopped to watch'], m => m.hook, 1, pct],
+  [['كمّلوا للنهاية', 'Watched to the end'], m => m.hold, 1, pct],
+  [['الظهور', 'Impressions'], m => m.impr, 0, v => (v == null ? '—' : qty(v))],
+];
+
 function IdeaDetail({ data, idea }: { data: Dash; idea: Idea }) {
   const m = media(idea.ad);
-  const tops = ROWS.map(([, get, dir]) => best(idea.versions.map(get), dir));
+  const rows = idea.app ? APP_ROWS : ROWS;
+  const tops = rows.map(([, get, dir]) => best(idea.versions.map(get), dir));
   return (
     <>
       <SheetHeader className="pe-10">
@@ -190,8 +221,10 @@ function IdeaDetail({ data, idea }: { data: Dash; idea: Idea }) {
             {m.open && <Button asChild variant="outline" size="sm" className="justify-self-start"><a href={m.open} target="_blank" rel="noopener"><ExternalLink />{T('افتح المادة الإعلانية', 'Open the creative')}</a></Button>}
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
               <Stat label={T('الصرف', 'Spend')} value={sar(idea.spend)} />
-              <Stat label={T('النتائج', 'Results')} value={qty(idea.results)} note={T(`${qty(idea.leads)} ليد · ${qty(idea.conv)} محادثة`, `${qty(idea.leads)} leads · ${qty(idea.conv)} conversations`)} />
-              <Stat label={T('تكلفة الليد', 'Cost per lead')} value={sar(idea.cpl)} note={cplNote(idea) ?? T('إعلانات الليدز بس', 'Lead ads only')} />
+              {idea.app ? <AppStats m={idea} /> : <>
+                <Stat label={T('النتائج', 'Results')} value={qty(idea.results)} note={T(`${qty(idea.leads)} ليد · ${qty(idea.conv)} محادثة`, `${qty(idea.leads)} leads · ${qty(idea.conv)} conversations`)} />
+                <Stat label={T('تكلفة الليد', 'Cost per lead')} value={sar(idea.cpl)} note={cplNote(idea) ?? T('إعلانات الليدز بس', 'Lead ads only')} />
+              </>}
               <Stat label={T('نسبة النقر', 'Click rate')} value={pct(idea.ctr)} note={T(`${qty(idea.clicks)} نقرة`, `${qty(idea.clicks)} clicks`)} />
               <Stat label={T('وقفوا يشوفون', 'Stopped to watch')} value={hookValue(idea)} note={T('مدى الحياة', 'Lifetime')} />
               <Stat label={T('كمّلوا للنهاية', 'Watched to the end')} value={idea.hold == null ? '—' : pct(idea.hold)} note={T('من اللي وقفوا', 'Of those who stopped')} />
@@ -217,7 +250,7 @@ function IdeaDetail({ data, idea }: { data: Dash; idea: Idea }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {ROWS.map(([[ar, en], get, , show], i) => (
+                  {rows.map(([[ar, en], get, , show], i) => (
                     <tr key={en} className="border-t">
                       <th scope="row" className="sticky start-0 bg-background p-2 text-start font-normal whitespace-nowrap text-muted-foreground">{T(ar, en)}</th>
                       {idea.versions.map(v => {
@@ -240,7 +273,7 @@ function IdeaDetail({ data, idea }: { data: Dash; idea: Idea }) {
               <TableHeader className="bg-muted">
                 <TableRow>
                   <TableHead>{T('الإعلان', 'Ad')}</TableHead><TableHead>{T('المنصة', 'Platform')}</TableHead><TableHead>{T('الحالة', 'Status')}</TableHead>
-                  <TableHead>{T('الصرف', 'Spend')}</TableHead><TableHead>{T('النتائج', 'Results')}</TableHead><TableHead>{T('تكلفة الليد', 'Cost per lead')}</TableHead><TableHead>{T('نسبة النقر', 'Click rate')}</TableHead>
+                  <TableHead>{T('الصرف', 'Spend')}</TableHead><TableHead>{idea.app ? T('التحميلات', 'Installs') : T('النتائج', 'Results')}</TableHead><TableHead>{idea.app ? T('تكلفة التحميل (CPI)', 'Cost per install (CPI)') : T('تكلفة الليد', 'Cost per lead')}</TableHead><TableHead>{T('نسبة النقر', 'Click rate')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -253,8 +286,8 @@ function IdeaDetail({ data, idea }: { data: Dash; idea: Idea }) {
                     <TableCell>{platformName(x.ad.platform)}<div className="text-xs text-muted-foreground">{goalName(x.ad.goal || '')}</div></TableCell>
                     <TableCell><DeliveryBadge ad={x.ad} /></TableCell>
                     <TableCell className="tabular-nums">{sar(x.spend)}</TableCell>
-                    <TableCell className="tabular-nums">{qty(x.results)}</TableCell>
-                    <TableCell className="tabular-nums">{countsAsLead(x.ad) ? (x.ad.dest === 'unknown' ? <>{sar(x.cpl)}<div className="text-xs text-muted-foreground">{T('وجهة غير معروفة', 'Destination unknown')}</div></> : sar(x.cpl)) : isWhatsappDest(x.ad) ? <span className="text-xs text-muted-foreground">{T('واتساب، الليدز ما تنقاس من المنصة', 'WhatsApp, leads are not measured by the platform')}</span> : '—'}</TableCell>
+                    <TableCell className="tabular-nums">{isAppInstall(x.ad) ? (x.installsOrNull == null ? <span className="text-xs text-muted-foreground">{waiting()}</span> : qty(x.installsOrNull)) : qty(x.results)}</TableCell>
+                    <TableCell className="tabular-nums">{isAppInstall(x.ad) ? (cpiBasis(x) ? <>{sar(x.cpi)}<div className="text-xs text-muted-foreground">{T(`${sar(x.appSpend)} ÷ ${qty(x.installsOrNull ?? 0)} تحميل`, `${sar(x.appSpend)} ÷ ${qty(x.installsOrNull ?? 0)} installs`)}</div></> : <span className="text-xs text-muted-foreground">{waiting()}</span>) : countsAsLead(x.ad) ? (x.ad.dest === 'unknown' ? <>{sar(x.cpl)}<div className="text-xs text-muted-foreground">{T('وجهة غير معروفة', 'Destination unknown')}</div></> : sar(x.cpl)) : isWhatsappDest(x.ad) ? <span className="text-xs text-muted-foreground">{T('واتساب، الليدز ما تنقاس من المنصة', 'WhatsApp, leads are not measured by the platform')}</span> : '—'}</TableCell>
                     <TableCell className="tabular-nums">{pct(x.ctr)}</TableCell>
                   </TableRow>
                 ))}
