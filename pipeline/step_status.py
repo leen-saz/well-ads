@@ -14,7 +14,7 @@ Only a step name, true/false and timestamps are recorded: no output, no figures 
 import json, os, subprocess, sys
 from datetime import datetime, timezone
 
-STEPS = ("tiktok", "crm", "suggest", "learn", "critic", "execute")
+STEPS = ("tiktok", "crm", "posthog", "suggest", "learn", "critic", "execute")
 DEFAULT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "step-status.json")
 
 
@@ -72,7 +72,7 @@ def merge(steps_path, prev_path, dash_path, out_path, egress_path=None):
     dash = load(dash_path)
     crm = dash.get("crm") or {}
     out = {"built_at": dash.get("generated_at"), "crm_present": bool(crm), "crm_synced": crm.get("synced"),
-           "crm_newest_lead": crm.get("newest_lead_at"), "crm_newest_paid": crm.get("newest_paid_at"), "ads_leads_recent": ads_leads_recent(dash), "steps": {}}
+           "crm_newest_lead": crm.get("newest_lead_at"), "crm_newest_paid": crm.get("newest_paid_at"), "app_present": isinstance(dash.get("app"), dict), "app_synced": (dash.get("app") or {}).get("synced") if isinstance(dash.get("app"), dict) else None, "ads_leads_recent": ads_leads_recent(dash), "steps": {}}
     eg = egress_of(egress_path)
     if eg:
         out["egress"] = eg

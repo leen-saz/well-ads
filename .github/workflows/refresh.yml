@@ -21,6 +21,10 @@ on:
         description: "Only when a big drop in switched-on ads is real (a sale ended, ads paused on purpose): say why. Empty = the run refuses to publish if live ads fell by more than half"
         type: string
         default: ""
+      posthog_empty_reason:
+        description: "Only when the app numbers from PostHog really are all zero after a period with activity: say why. Empty = the PostHog step refuses to replace the previous app block with an empty one"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -91,6 +95,7 @@ jobs:
           path: |
             pipeline/data.json
             pipeline/cache_ads.json
+            pipeline/posthog-data/app.json
           key: ads-data-${{ github.run_id }}
           restore-keys: ads-data-
 
@@ -144,6 +149,18 @@ jobs:
           else
             echo "::warning title=tiktok-history::the merged TikTok file failed the history check: not saved"
           fi
+
+      # App numbers from PostHog (project «Well App», read-only key in the production environment): installs, sign-ups, funnel, payments,
+      # revenue per Riyadh day for the last 92 days -> pipeline/posthog-data/app.json, which build.py attaches as `app`. Never stops the refresh:
+      # on any failure the previous file (from the cache) stays and only this step shows as failed in data-status.json.
+      - name: PostHog app analytics
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: pipeline
+        env:
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_EMPTY_REASON: ${{ inputs.posthog_empty_reason }}
+        run: python step_status.py run posthog -- python -m posthog.fetch
 
       - name: Fetch ads data
         env:
@@ -255,6 +272,7 @@ jobs:
           path: |
             pipeline/data.json
             pipeline/cache_ads.json
+            pipeline/posthog-data/app.json
           key: ads-data-${{ github.run_id }}
 
       # The built dash.json must be sane before anything is uploaded (required keys, types, plausible size, no negative
