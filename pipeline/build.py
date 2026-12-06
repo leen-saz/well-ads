@@ -28,6 +28,9 @@ data = without_excluded(json.load(open(os.path.join(HERE, "data.json"), encoding
 # CRM leads matched to ads (closings, revenue, ROAS on the dashboard). Skipped without Supabase.
 from crm.join import attach_from_db
 attach_from_db(data)
+# PostHog app numbers (installs, sign-ups, funnel, payments, revenue; pipeline/posthog/): absent when the step never ran, previous kept when it fails
+from posthog.merge import attach as attach_app, strip as strip_app
+attach_app(data)
 for plat in (data.get("platforms") or {}).values():
     if isinstance(plat, dict):
         for k in ("balance", "disable_reason", "account_status", "currency"):
@@ -185,6 +188,7 @@ def dept_data(d):
     cfg["order"] = [d]
     sub["departments"] = cfg
     sub["organic"] = pending_shell()
+    strip_app(sub)   # company-wide app numbers do not go to a department page
     sub["scope"] = {"dept": d}
     return sub
 def dept_page(d):
@@ -197,6 +201,7 @@ def creative_data():
     sub["rows"] = [r for r in (data.get("rows") or []) if r[0] in ads]
     sub["channels"] = annotate(ads)
     sub["organic"] = pending_shell()
+    strip_app(sub)   # nor to the creative page
     sub["scope"] = {"view": "creative"}
     return sub
 def creative_page():

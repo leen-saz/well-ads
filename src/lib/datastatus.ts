@@ -10,7 +10,7 @@ export interface StatusBucket {
 }
 export type DataWarning = 'no_data' | 'data_old' | 'data_very_old' | 'crm_missing' | 'crm_old' | 'dispatch_failed' | 'step_failed' | 'crm_leads_stale' | 'egress_high';
 // The non-blocking pipeline steps (pipeline/step_status.py): the run goes on when one fails, so each reports its own result
-export const STEP_NAMES = ['tiktok', 'crm', 'suggest', 'learn', 'critic', 'execute'] as const;
+export const STEP_NAMES = ['tiktok', 'crm', 'posthog', 'suggest', 'learn', 'critic', 'execute'] as const;
 export type StepName = (typeof STEP_NAMES)[number];
 export interface StepState { ok: boolean | null; at: string | null; last_ok: string | null; age_hours: number | null; last_ok_age_hours: number | null }
 export interface DataStatus {

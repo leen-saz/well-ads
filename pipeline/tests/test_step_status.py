@@ -38,7 +38,14 @@ class StepStatusTests(unittest.TestCase):
 
     def test_merge_without_anything_is_safe(self):
         out = s.merge(self.p("missing.json"), self.p("missing2.json"), self.p("missing3.json"), self.p("o.json"))
-        self.assertEqual(out, {"built_at": None, "crm_present": False, "crm_synced": None, "crm_newest_lead": None, "crm_newest_paid": None, "ads_leads_recent": None, "steps": {}})
+        self.assertEqual(out, {"built_at": None, "crm_present": False, "crm_synced": None, "crm_newest_lead": None, "crm_newest_paid": None, "app_present": False, "app_synced": None, "ads_leads_recent": None, "steps": {}})
+
+    def test_posthog_is_a_known_step_and_its_app_block_age_is_reported(self):
+        s.record("posthog", True, self.p("s.json"), at="2026-12-06T10:00:00Z")
+        json.dump({"generated_at": "g", "app": {"synced": "2026-12-06T10:00:05Z", "rows": []}}, open(self.p("dash.json"), "w"))
+        out = s.merge(self.p("s.json"), "", self.p("dash.json"), self.p("o.json"))
+        self.assertEqual(out["steps"]["posthog"], {"ok": True, "at": "2026-12-06T10:00:00Z", "last_ok": "2026-12-06T10:00:00Z"})
+        self.assertEqual((out["app_present"], out["app_synced"]), (True, "2026-12-06T10:00:05Z"))
 
     def test_the_file_holds_only_names_flags_and_times(self):
         s.record("crm", False, self.p("s.json"), at="2026-11-01T00:00:00Z")

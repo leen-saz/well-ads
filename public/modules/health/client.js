@@ -44,7 +44,7 @@ const WHYTXT = { id: 'مربوطة برقم الإعلان', utm: 'مربوطة 
 const attribution = A => !A || !A.paid ? '' : `<h3>وين راحت الإقفالات المدفوعة؟</h3>${table(['السبب', 'إقفالات'], Object.entries(A.why).filter(([, n]) => n).map(([k, n]) => [esc(WHYTXT[k] || k), fmt(n)]))}`
   + (Object.keys(A.unmatched_sources).length ? `<p class="muted">مصادر الإقفالات اللي بدون إعلان: ${Object.entries(A.unmatched_sources).map(([k, n]) => `<code>${esc(k)}</code> ${fmt(n)}`).join('، ')}</p>` : '');
 
-const STEP = { tiktok: 'تيك توك', crm: 'سحب الـ CRM', suggest: 'اقتراحات لوحة القرارات', learn: 'حلقة التعلّم', critic: 'المراجع', execute: 'تنفيذ القرارات المعتمدة' };
+const STEP = { tiktok: 'تيك توك', crm: 'سحب الـ CRM', posthog: 'أرقام التطبيق (PostHog)', suggest: 'اقتراحات لوحة القرارات', learn: 'حلقة التعلّم', critic: 'المراجع', execute: 'تنفيذ القرارات المعتمدة' };
 // Each non-blocking step of the hourly run: did it work last time, and when did it last work
 const stepsTable = S => {
   const rows = Object.entries(S || {}).map(([k, v]) => [esc(STEP[k] || k), v.ok === false ? '<b style="color:#8A2A1B">فشلت</b>' : v.ok ? 'اشتغلت' : '—', cell(age(v.at)), cell(age(v.last_ok))]);
