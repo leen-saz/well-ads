@@ -64,7 +64,7 @@ const LATIN_OK = new Set(('Well WellUnion Meta Facebook Instagram Messenger Thre
   'Performance Max Demand Gen Shopping Moyasar CRM ROAS MER CTR CPM CPC CPL CPA CAC KPI SAR AI API URL PDF CSV ID GA GA4 SEO UTM HTML JSON ' +
   'Claude Anthropic Gemini OpenAI OpenRouter GitHub Supabase Cloudflare Notion Canva Higgsfield Seedance Kling Veo Sora CapCut Paperclip Maestro English ' +
   'iOS Android OK Pmax PMax Reels Stories Story Carousel Spark Lead Leads Ads Excel Care ' +
-  'Analytics Console LinkedIn Pinterest Reddit Microsoft Bing Amazon Apple Taboola Apipeline Grok X Workers PostHog posthog ' +
+  'Analytics Console LinkedIn Pinterest Reddit Microsoft Bing Amazon Apple Taboola Apipeline Grok X Workers PostHog posthog Airbridge ' +
   'googleads googleanalytics googlesearchconsole pinterest reddit wellcare MCP Business Pixel Advantage').split(' ').map(w => w.toLowerCase()));
 const LATIN_WORD = /[A-Za-z][A-Za-z'’-]+/g;
 
