@@ -125,3 +125,13 @@ describe('app block: the loader', () => {
     expect(rate(5, null)).toBeNull();
   });
 });
+
+describe('app block rows from the pipeline', () => {
+  it('accepts the tuple form [day, installs, signups, bookings, checkouts, payments, revenue] as well as objects', () => {
+    const d = { ...APP_DASH, app: { synced: '2026-12-07T09:00:00Z', rows: [['2026-10-02', 10, 4, 3, 2, 1, 250.5], { day: '2026-10-03', installs: 5, signups: 2, bookings_started: 1, checkouts_started: 1, payments: 0, revenue_sar: 0 }, ['bad', 1, 1, 1, 1, 1, 1], ['2026-10-04', -1, 0, 0, 0, 0, 0]] } } as unknown as Dash;
+    const b = appBlock(d);
+    expect(b?.rows.map(r => r.day)).toEqual(['2026-10-02', '2026-10-03']);
+    expect(b?.rows[0]).toEqual({ day: '2026-10-02', installs: 10, signups: 4, bookings_started: 3, checkouts_started: 2, payments: 1, revenue_sar: 250.5 });
+    expect(appSums(b, '2026-10-01', '2026-10-10')?.installs).toBe(15);
+  });
+});
