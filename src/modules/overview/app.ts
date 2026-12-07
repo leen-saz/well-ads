@@ -3,7 +3,7 @@
 // Until then the block is absent and every number reads «بانتظار الربط». Pure functions; AppSection.tsx only draws them.
 //
 // The contract (also in docs/app-analytics.md):
-//   dash.app = { updated_at?: ISO time, source?: string, rows: AppDay[] }
+//   dash.app = { updated_at?: ISO time, source?: string, rows: AppDay[] }   (rows may also be tuples: see appBlock)
 //   AppDay   = { day: 'YYYY-MM-DD' (Riyadh), installs, signups, bookings_started, checkouts_started, payments, revenue_sar }
 //   installs = Application Installed · signups = yakeen_verified · bookings_started = booking_started · checkouts_started =
 //   checkout_started · payments = payment_succeeded (successful payments = the app's closings) · revenue_sar = Σ price_minor / 100
@@ -25,7 +25,12 @@ export function appBlock(d: Dash): AppBlock | null {
   const raw = d.app as { rows?: unknown; updated_at?: unknown; source?: unknown } | null | undefined;
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.rows)) return null;
   const by = new Map<string, AppDay>();
-  for (const r of raw.rows as Record<string, unknown>[]) {
+  for (const row of raw.rows as unknown[]) {
+    // The pipeline (pipeline/posthog) writes each day as a tuple [day, installs, signups, bookings_started, checkouts_started,
+    // payments, revenue_sar]; the object form below is accepted too, so either writer fits.
+    const r = (Array.isArray(row) && row.length >= 7
+      ? { day: row[0], installs: row[1], signups: row[2], bookings_started: row[3], checkouts_started: row[4], payments: row[5], revenue_sar: row[6] }
+      : row) as Record<string, unknown> | null;
     if (!r || typeof r !== 'object' || typeof r.day !== 'string' || !DAY.test(r.day)) continue;
     const v = APP_METRICS.map(k => nonNeg(r[k]));
     if (v.some(x => x == null)) continue;
