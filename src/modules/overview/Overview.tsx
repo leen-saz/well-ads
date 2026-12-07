@@ -92,7 +92,7 @@ export default function Overview() {
       <HeadlineCards data={data} from={from} to={end} goal={goal} />
       <SourceReturnCard data={data} from={from} to={end} />
       {/* The app's own numbers (empty slots until PostHog data arrives): a folded detail; not under a leads-only or conversations-only goal */}
-      {(goal === 'all' || goal === 'app_install') && <Fold title={T('التطبيق', 'App')} open0={goal === 'app_install'}><AppSection data={data} from={from} to={end} /></Fold>}
+      {(goal === 'all' || goal === 'app_install') && <Fold title={T('التطبيق', 'App')} open0><AppSection data={data} from={from} to={end} /></Fold>}
       <Fold title={T('تفاصيل', 'Details')}>
         <SectionCards data={data} from={from} to={end} goal={goal} />
         {/* The lead journey (closings, return, funnel) is about leads: it steps aside when the goal is the app */}
